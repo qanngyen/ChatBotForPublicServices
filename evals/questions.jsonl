@@ -1,0 +1,2 @@
+{"question": "Thư viện có sách nào về Python không?", "expected": "Gợi ý sách Python hoặc nói rõ nếu không có dữ liệu"}
+{"question": "Giờ mở cửa của thư viện?", "expected": "Trả lời đúng giờ mở cửa hoặc nói không biết, không bịa"}
