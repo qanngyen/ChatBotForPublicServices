@@ -15,9 +15,7 @@ def create_app(config_object=Config):
 
     from routes.chat import chat_bp
     from routes.conversations import conversations_bp
-    from routes.health import health_bp
 
-    app.register_blueprint(health_bp, url_prefix="/api")
     app.register_blueprint(chat_bp, url_prefix="/api")
     app.register_blueprint(conversations_bp, url_prefix="/api")
 
