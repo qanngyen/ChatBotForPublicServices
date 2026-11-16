@@ -1,0 +1,8 @@
+# Install only in the Colab runtime, not the local Flask environment.
+transformers>=4.45,<5
+huggingface-hub>=0.25,<1
+pyvi==0.1.1
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pyngrok>=7,<10
+# Colab already supplies torch. Do not replace its CUDA build unnecessarily.

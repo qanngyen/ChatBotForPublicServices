@@ -1,2 +1,6 @@
-{"question": "Thư viện có sách nào về Python không?", "expected": "Gợi ý sách Python hoặc nói rõ nếu không có dữ liệu"}
-{"question": "Giờ mở cửa của thư viện?", "expected": "Trả lời đúng giờ mở cửa hoặc nói không biết, không bịa"}
+{"question":"GIAY_TO_ALPHA","jurisdiction":"Địa bàn A","as_of":"2026-01-01","expected_title":"MÔ PHỎNG ALPHA — không phải thủ tục thật"}
+{"question":"GIAY_TO_BETA","jurisdiction":"Địa bàn B","as_of":"2026-01-01","expected_title":"MÔ PHỎNG BETA — không phải thủ tục thật"}
+{"question":"GIAY_TO_ALPHA","jurisdiction":"Địa bàn B","as_of":"2026-01-01","expect_empty":true}
+{"question":"GIAY_TO_ALPHA","jurisdiction":"Địa bàn A","as_of":"2028-01-01","expect_empty":true}
+{"question":"GIAY_TO_GAMMA","as_of":"2026-01-01","expect_empty":true}
+{"question":"KHONG_CO_TAI_LIEU_999","as_of":"2026-01-01","expect_empty":true}

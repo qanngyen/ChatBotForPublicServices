@@ -1,0 +1,5 @@
+[
+  {"title":"MÔ PHỎNG ALPHA — không phải thủ tục thật","content":"Thành phần hồ sơ ALPHA\nMã vật phẩm mô phỏng: GIAY_TO_ALPHA. Đây chỉ là dữ liệu kiểm tra phần mềm, không phải quy định hành chính.","jurisdiction":"Địa bàn A","effective_from":"2025-01-01","effective_until":"2027-12-31"},
+  {"title":"MÔ PHỎNG BETA — không phải thủ tục thật","content":"Thành phần hồ sơ BETA\nMã vật phẩm mô phỏng: GIAY_TO_BETA. Dữ liệu giả lập để kiểm tra phần mềm.","jurisdiction":"Địa bàn B"},
+  {"title":"MÔ PHỎNG GAMMA — đã hết hiệu lực","content":"Nội dung mô phỏng GAMMA: GIAY_TO_GAMMA.","effective_until":"2020-01-01"}
+]

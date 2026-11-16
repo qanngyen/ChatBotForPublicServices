@@ -1,0 +1,4 @@
+# Test dependencies, separate from runtime. No model weights or torch required.
+-r requirements.txt
+pytest>=8.0
+fastapi>=0.115,<1

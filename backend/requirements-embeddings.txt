@@ -1,0 +1,3 @@
+# Optional Sentence Transformers provider; not required for Colab ViLegalBERT.
+-r requirements.txt
+sentence-transformers>=5,<6

@@ -1,29 +1,40 @@
-"""DUY NHẤT nơi gọi API LLM. Đổi nhà cung cấp (Claude/OpenAI...) chỉ cần sửa file này."""
+"""Kết nối server local qua Chat Completions tương thích OpenAI."""
+import json
 from collections.abc import Iterator
 
-from anthropic import Anthropic
+import httpx
 from flask import current_app
-
-_client = None
-
-
-def _get_client() -> Anthropic:
-    global _client
-    if _client is None:
-        api_key = current_app.config["LLM_API_KEY"]
-        if not api_key:
-            raise RuntimeError("Thiếu LLM_API_KEY trong backend/.env")
-        _client = Anthropic(api_key=api_key)
-    return _client
 
 
 def stream_completion(system: str, messages: list[dict]) -> Iterator[str]:
-    """Gọi LLM và trả về từng đoạn văn bản (streaming)."""
-    client = _get_client()
-    with client.messages.stream(
-        model=current_app.config["LLM_MODEL"],
-        max_tokens=current_app.config["LLM_MAX_TOKENS"],
-        system=system,
-        messages=messages,
-    ) as stream:
-        yield from stream.text_stream
+    config = current_app.config
+    if not config["LLM_MODEL"]:
+        raise RuntimeError("Chưa cấu hình LLM_MODEL")
+    headers = {"Accept": "text/event-stream"}
+    if config["LLM_API_KEY"]:
+        headers["Authorization"] = f"Bearer {config['LLM_API_KEY']}"
+    payload = {
+        "model": config["LLM_MODEL"],
+        "messages": [{"role": "system", "content": system}, *messages],
+        "max_tokens": config["LLM_MAX_TOKENS"],
+        "stream": True,
+    }
+    url = config["LLM_BASE_URL"].rstrip("/") + "/chat/completions"
+    with httpx.Client(timeout=config["LLM_TIMEOUT_SECONDS"]) as client:
+        with client.stream("POST", url, headers=headers, json=payload) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                event = json.loads(data)
+                if event.get("error"):
+                    raise RuntimeError("Server model trả về lỗi")
+                choices = event.get("choices", [])
+                if choices:
+                    content = choices[0].get("delta", {}).get("content")
+                    if content:
+                        yield content
+            raise RuntimeError("Stream model kết thúc trước tín hiệu [DONE]")
