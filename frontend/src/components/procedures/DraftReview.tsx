@@ -10,7 +10,7 @@ interface Props {
 export default function DraftReview({ review, busy, reset, rejectDraft }: Props) {
   return (
     <section className="panel extraction-review">
-      <h2>3. Xem và chỉnh sửa bản nháp</h2>
+      <h2>Nội dung đề xuất</h2>
       {review.warnings.map((warning, index) => <p className="small" key={index}>{warning}</p>)}
       <p className="small muted">
         Các mục đã có được giữ trong form; đề xuất mới được bổ sung và chưa công bố.

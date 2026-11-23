@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, setCsrfToken } from '../services/api';
 import type { AuthResponse, User } from '../types';
+import ChatbotAbout from './ChatbotAbout';
 
 export default function AuthGate({ children }: { children: (user: User, logout: () => Promise<void>) => ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -9,6 +10,7 @@ export default function AuthGate({ children }: { children: (user: User, logout: 
   const [busy, setBusy] = useState(false);
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -40,8 +42,12 @@ export default function AuthGate({ children }: { children: (user: User, logout: 
 
   if (loading) return <div className="auth-loading" role="status">Đang kiểm tra phiên đăng nhập…</div>;
   if (user) return children(user, logout);
-  return <main className="auth-page"><section className="auth-intro"><a className="brand" href="#"><span className="brand-mark">C</span><span>Công dân<span className="brand-subtitle">TRỢ LÝ DỊCH VỤ CÔNG</span></span></a><div className="eyebrow">TRA CỨU CÓ NGUỒN ĐỐI CHIẾU</div><h1>Thông tin rõ ràng.<br />Đúng vai trò của bạn.</h1><p>Tìm hiểu thủ tục, chuẩn bị hồ sơ và đối chiếu tài liệu nguồn trong cùng một không gian.</p><div className="auth-role"><span>◌</span><div><strong>Người dân</strong><p>Tra cứu thủ tục, hỏi chatbot và xem lịch sử hội thoại của riêng mình.</p></div></div><div className="auth-role"><span>▤</span><div><strong>Nhân sự hành chính công</strong><p>Quản lý tài liệu Drive, cập nhật thủ tục, các bước thực hiện và hồ sơ có nguồn.</p></div></div></section>
-    <section className="auth-form-wrap"><form onSubmit={submit} className="auth-form panel" key={register ? 'register' : 'login'}><div className="eyebrow">{register ? 'TÀI KHOẢN NGƯỜI DÂN' : 'CHÀO MỪNG BẠN'}</div><h2>{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h2><p className="muted small">{register ? 'Đăng ký dành cho người dân. Tài khoản nhân sự được cấp riêng.' : 'Quyền sử dụng được xác định theo tài khoản đã được cấp.'}</p>
+  return <main className="auth-page auth-landing">
+    <header className="auth-header"><a className="brand" href="#"><img className="brand-drum" src="/trong-dong.png" alt="Trống đồng" /><span>Tra cứu thông tin dịch vụ công</span></a><button className="chatbot-about-trigger" onClick={() => setAboutOpen(true)}>Thông tin chatbot</button></header>
+    {aboutOpen && <ChatbotAbout onClose={() => setAboutOpen(false)} />}
+    <div className="auth-login-layout">
+      <section className="auth-photo-panel" aria-label="Hình ảnh Việt Nam"><img src="/login-temple.jpg" alt="Khuê Văn Các, Văn Miếu – Quốc Tử Giám" fetchPriority="high" /></section>
+      <section className="auth-form-wrap"><div className="auth-welcome"><h1>Đồng hành cùng bạn<br />khi thực hiện thủ tục.</h1></div><form onSubmit={submit} className="auth-form panel" key={register ? 'register' : 'login'}><div className="eyebrow">{register ? 'TÀI KHOẢN NGƯỜI DÂN' : 'CHÀO MỪNG BẠN'}</div><h2>{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h2><p className="muted small">{register ? 'Đăng ký dành cho người dân. Tài khoản nhân sự được cấp riêng.' : 'Đăng nhập để bắt đầu tra cứu thủ tục bạn cần.'}</p>
       {error && <div role="alert" className="alert error">{error}</div>}<fieldset disabled={busy}>
         {register && <label>Họ tên<input name="full_name" required maxLength={200} autoComplete="name" /></label>}
         <label>Tên đăng nhập<input name="username" required minLength={3} maxLength={64} pattern="[A-Za-z0-9_.-]+" autoComplete="username" placeholder="Tên đăng nhập của bạn" /></label>
@@ -49,6 +55,7 @@ export default function AuthGate({ children }: { children: (user: User, logout: 
         {register && <label>Nhập lại mật khẩu<input name="confirmation" type="password" required minLength={10} maxLength={128} autoComplete="new-password" /></label>}
         <button className="primary wide" type="submit">{busy ? 'Đang xử lý…' : register ? 'Đăng ký tài khoản người dân' : 'Đăng nhập'}</button>
         <button className="auth-switch wide" type="button" onClick={() => { setRegister(value => !value); setError(''); }}>{register ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký người dân'}</button>
-      </fieldset><p className="small muted auth-footnote">Lịch sử hội thoại được tách riêng cho từng tài khoản.</p></form></section>
+      </fieldset></form></section>
+    </div>
   </main>;
 }

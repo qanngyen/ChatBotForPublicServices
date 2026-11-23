@@ -20,7 +20,7 @@ Cookie HttpOnly giữ token ngẫu nhiên, database chỉ lưu hash token. Reque
 
 ## 3. Upload và lập chỉ mục
 
-1. Cán bộ vào Quản lý thủ tục, nhập mã/tên và file bắt buộc trong cùng form.
+1. Cán bộ vào Quản lý thủ tục để xem danh sách dạng thư mục. Bấm Tạo thủ tục mới mới mở hộp thoại nhập mã/tên và file bắt buộc. Bấm vào thư mục để xem chi tiết chỉ đọc; sửa, thêm tài liệu, duyệt nháp và xóa đều có nút riêng.
 2. UI gọi multipart `POST /api/procedures/import`; upload bổ sung dùng `/procedures/{id}/documents`. `/api/documents` vẫn giữ cho tương thích/công cụ, không còn là màn hình riêng.
 3. Backend kiểm tra định dạng và giới hạn, trích xuất trang/văn bản, làm sạch, chia đoạn theo mục. Mặc định 900 ký tự/chunk, overlap 120 ký tự.
 4. Checksum chống trùng tính từ văn bản/metadata, cộng folder Drive hoặc dữ liệu tệp khi lưu local. Bản trùng đã commit được tái sử dụng.

@@ -18,6 +18,16 @@ ViLegalBERT chọn đoạn theo ngữ nghĩa; hậu xử lý cấu trúc cũng c
 
 ## Luồng hiện tại
 
+Form tạo thủ tục lấy mã đề xuất từ `GET /api/procedures/next-code` (cán bộ). Hệ thống đọc thủ tục có `created_at` mới nhất, kể cả chưa công bố, rồi tăng hậu tố số (`TT-009 → TT-010`) hoặc chữ Latin (`TT-Z → TT-AA`, `TT-AZ → TT-BA`, giữ kiểu chữ thường nếu có). Mã đầu tiên là `TTHC-0001`; mã kết thúc bằng dấu phân cách được nối `001`. Mã trùng được bỏ qua. Người dùng có thể sửa mã trước khi lưu; mỗi lần mở form đọc lại dữ liệu, không đặt chỗ hay tăng mã chỉ vì mở form. Nếu có người tạo đồng thời, kiểm tra mã duy nhất khi lưu vẫn ngăn trùng và báo lỗi để sửa mã.
+
+Nút **Tổng hợp thông tin** cạnh micro mở bản tổng hợp của thủ tục đã xác định, hoặc cho chọn thủ tục đang công bố. API `GET /api/procedures/{id}/summary` tìm nguồn trong phạm vi thủ tục rồi trả giải thích, trích đoạn điều kiện, các bước có cấu trúc và lệ phí. Các bước hiển thị dạng bảng; mỗi dữ kiện có link nguồn. Chỉ dùng tài liệu còn hiệu lực và đang bật, không lấy bản nháp chưa duyệt. Điều kiện hiện là trích nguyên đoạn có tiêu đề điều kiện/yêu cầu thực hiện; mục thiếu dữ liệu được ghi rõ. Chức năng này đọc dữ liệu, không tạo tin nhắn mới trong lịch sử và không cần thêm API model trên Colab.
+
+Biểu tượng chatbot dùng `frontend/public/quoc-huy.svg`, nguồn [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Emblem_of_Vietnam.svg). Tin nhắn không hiển thị nhãn tên người gửi.
+
+Màu chủ đạo xanh navy/xanh dương; nền trống đồng trang trí mờ, câu hỏi bên phải và trả lời bên trái. Ảnh nền lưu tại `frontend/public/trong-dong.png`, tham khảo [họa tiết trống đồng](https://3axis.co/trống-đồng-trống-đồng-vector-cdr-file/91jddm81/).
+
+Giao diện tối giản: mở vào lời chào và ô chat; nút góc trái bật/tắt lịch sử, nút Công cụ góc phải mở Quản lý thủ tục (cán bộ), Đổi mật khẩu và Đăng xuất. Micro trong ô chat là vị trí dự kiến cho speech-to-text, hiện chưa khả dụng; nguồn mở khi bấm trích dẫn. Quản lý hiển thị danh sách trước, form chỉ mở bằng nút. Các vùng nội dung chỉ cuộn khi vượt khung, cửa sổ nhập liệu giới hạn theo chiều cao màn hình.
+
 ```mermaid
 flowchart TD
     A[Tạo thủ tục trong màn hình quản lý] --> B[Upload tài liệu bắt buộc]
@@ -35,7 +45,7 @@ flowchart TD
     U --> V[Ghép câu trả lời có nguồn; stream và lưu lịch sử]
 ```
 
-Người dân đăng nhập vào Chat; cán bộ có Chat và **Quản lý thủ tục**, không có màn hình Kho tài liệu riêng. Form tạo mới gồm mã/tên và file bắt buộc. File được gắn với thủ tục qua `procedure_uploads`; thủ tục mới chưa công bố cho đến khi duyệt. Tài liệu bổ sung và thao tác bóc tách lại nằm ngay trong thủ tục đó.
+Người dân đăng nhập vào Chat; cán bộ có Chat và **Quản lý thủ tục**, không có màn hình Kho tài liệu riêng. Quản lý bắt đầu bằng danh sách thư mục; mở thủ tục mới xem chi tiết ở chế độ đọc. Tạo mới, sửa, thêm tài liệu, duyệt và xóa được mở bằng các nút riêng, không trình bày form sẵn trên trang danh sách. Form tạo mới gồm mã/tên và file bắt buộc. File được gắn với thủ tục qua `procedure_uploads`; thủ tục mới chưa công bố cho đến khi duyệt. Tài liệu và bản nháp nằm trong các mục của thủ tục tương ứng.
 
 Nếu đã lưu được file nhưng Colab bóc tách lỗi, API trả 202 kèm `extraction_error`; thủ tục chưa công bố và file vẫn còn để thử lại. Không có nháp giả hay fallback ở local. Bản nháp mới chưa duyệt không tự thêm nguồn vào phạm vi tra cứu.
 

@@ -7,16 +7,16 @@
 - Backend, frontend, database đã migration và Colab đang chạy.
 - `LOCAL_DOCUMENTS_ENABLED=true`, `GOOGLE_DRIVE_FOLDER_ID=`. Không cần Drive.
 - `.env.colab` có endpoint/key/profile hiện tại. Restart backend sau khi sửa file.
-- Đăng nhập staff, bấm Kiểm tra Colab. Model phải trả profile/dimensions đúng; nhãn cấu hình trên UI không tự chứng minh kết nối đang hoạt động.
+- Màn hình quản lý không hiển thị dashboard embedding. Khi cần kiểm tra Colab, chạy `scripts/check_embeddings.py --extraction`; model phải trả profile/dimensions đúng. Nhãn cấu hình trên UI không tự chứng minh kết nối đang hoạt động.
 
 ## A. Upload và tạo nháp
 
 1. Citizen đăng nhập vào Chat, không thấy Quản lý thủ tục. Staff đăng nhập vào Chat và có đúng một mục Quản lý thủ tục, không có Kho tài liệu riêng.
-2. Vào Quản lý thủ tục, tạo mới với mã/tên/aliases và file. Bỏ file phải bị chặn trên UI và API, không tạo thủ tục rỗng.
+2. Vào Quản lý thủ tục: chỉ hiển thị thư mục/danh sách, không có form hoặc dashboard embedding. Bấm Tạo thủ tục mới mới mở hộp thoại nhập mã/tên/aliases và file. Bỏ file phải bị chặn trên UI và API, không tạo thủ tục rỗng.
 3. Upload và theo dõi terminal: trích xuất, chia đoạn, batch embedding, lưu file và gọi `/v1/extract` trên Colab. Cần chạy ô mới trong notebook trước; runtime cũ không tự cập nhật.
 4. UI chuyển sang nháp với dữ liệu điền sẵn từ Colab. BERT chọn đoạn, hậu xử lý cấu trúc ở Colab điền các trường nhận diện được; không có parser local. Thủ tục mới chưa xuất hiện trong danh mục citizen.
 5. Mở nhóm trích đoạn, đối chiếu trang/mục/nội dung và các bước/giấy tờ đề xuất. Kiểm tra phạm vi có lẫn thủ tục khác hoặc thiếu đoạn hay không.
-6. Trong cùng màn hình của thủ tục, xem file nguồn, upload bổ sung hoặc bóc tách lại từ tài liệu đã lưu.
+6. Mở thư mục để xem chi tiết chỉ đọc. Bấm Chỉnh sửa mới mở form. Trong mục Tài liệu, bấm Thêm tài liệu mới mở hộp thoại upload; bấm Xem nội dung mới mở chi tiết file. Bản nháp nằm trong mục riêng của đúng thủ tục, bấm Xem và duyệt để mở nội dung. Xóa thủ tục cần bấm nút và xác nhận.
 7. Thử Colab cũ chưa có API mới: trả 202 kèm lỗi, file vẫn gắn với thủ tục chưa công bố và có thể thử lại. Không được âm thầm chạy parser local.
 
 ## B. Sửa và duyệt

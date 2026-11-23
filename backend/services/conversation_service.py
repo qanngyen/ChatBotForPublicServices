@@ -18,6 +18,10 @@ def serialize_message(message):
     return {"id": message.id, "role": message.role, "content": message.content, "sources": message.sources, "procedure_id": message.procedure_id, "answer_data": message.answer_data, "status": message.status, "created_at": message.created_at.isoformat()}
 
 
+def title_from_question(question):
+    return ' '.join(question.split())
+
+
 def start_turn(payload):
     if payload.conversation_id:
         conversation = db.session.scalar(select(Conversation).where(Conversation.id == payload.conversation_id, Conversation.user_id == g.user.id).with_for_update())
@@ -31,7 +35,7 @@ def start_turn(payload):
                 abort(409, description="Hội thoại đang có câu trả lời được xử lý")
             pending.status = "interrupted"
     else:
-        conversation = Conversation(title=payload.message[:100], user_id=g.user.id)
+        conversation = Conversation(title=title_from_question(payload.message)[:200], user_id=g.user.id)
         db.session.add(conversation)
         db.session.flush()
     history = list(db.session.scalars(select(Message).where(Message.conversation_id == conversation.id, Message.status == "completed").order_by(Message.id.desc()).limit(12)))

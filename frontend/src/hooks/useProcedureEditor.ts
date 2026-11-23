@@ -48,17 +48,19 @@ export function useProcedureEditor({ refresh }: Options) {
       const { draft } = await api<{ draft: ExtractionDraft }>(`/procedure-drafts/${id}`);
       if (draft.status !== 'pending') throw new Error('Bản nháp này đã được xử lý.');
       setReview(draft); applyDetail({ ...draft.proposal, id: draft.procedure_id });
+      return draft;
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
   useEffect(() => { refreshDrafts().catch(err => setError(err.message)); }, []);
 
-  function reset() { setReview(null); setEditing(null); setLinks([]); setScopeInputs({}); setSteps([]); setRequirements([]); setFormKey(key => key + 1); }
+  function reset() { setReview(null); setEditing(null); setLinks([]); setScopeInputs({}); setSteps([]); setRequirements([]); setError(''); setNotice(''); setFormKey(key => key + 1); }
   async function edit(procedure: ProcedureSummary) {
     setBusy(true); setError(''); setNotice('');
     try {
       const { procedure: detail } = await api<{ procedure: Detail }>(`/procedures/${procedure.id}`);
       setReview(null);
       applyDetail(detail);
+      return detail;
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -81,24 +83,25 @@ export function useProcedureEditor({ refresh }: Options) {
         body.set('metadata', JSON.stringify(documentMetadata(fields, file.name, payload.jurisdiction)));
         const result = await api<ProcedureImportResult>('/procedures/import', { method: 'POST', body });
         await imported(result);
-        return;
+        return result;
       }
       if (saveOnly && review) {
         const { draft } = await api<{ draft: ExtractionDraft }>(`/procedure-drafts/${review.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         setReview(draft); await refreshDrafts(); setNotice('Đã lưu chỉnh sửa bản nháp, chưa áp dụng vào chatbot.'); return;
       }
-      await api(review ? `/procedure-drafts/${review.id}/approve` : `/procedures${editing ? '/' + editing.id : ''}`, { method: review ? 'POST' : editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const result = await api<{ procedure: Detail }>(review ? `/procedure-drafts/${review.id}/approve` : `/procedures${editing ? '/' + editing.id : ''}`, { method: review ? 'POST' : editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       await Promise.all([refresh(), refreshDrafts()]); reset(); setNotice(review ? 'Đã duyệt bản nháp. Nội dung và nguồn đã được áp dụng cho thủ tục.' : 'Đã lưu thủ tục.');
+      return { procedure: result.procedure, draft: null, extraction_error: null };
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
 
   async function rejectDraft() {
-    if (!review || !window.confirm('Từ chối bản nháp này? Nội dung thủ tục hiện tại sẽ được giữ nguyên.')) return;
+    if (!review || !window.confirm('Từ chối bản nháp này? Nội dung thủ tục hiện tại sẽ được giữ nguyên.')) return false;
     setBusy(true); setError('');
-    try { await api(`/procedure-drafts/${review.id}/reject`, { method: 'POST' }); await refreshDrafts(); reset(); setNotice('Đã từ chối bản nháp; nội dung thủ tục không thay đổi.'); }
-    catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+    try { await api(`/procedure-drafts/${review.id}/reject`, { method: 'POST' }); await refreshDrafts(); reset(); setNotice('Đã từ chối bản nháp; nội dung thủ tục không thay đổi.'); return true; }
+    catch (err) { setError((err as Error).message); return false; } finally { setBusy(false); }
   }
   return { editing, links, setLinks, scopeInputs, setScopeInputs, steps, setSteps, setBusy, imported,
     requirements, setRequirements, busy, error, notice, formKey, review, drafts,
-    reset, edit, save, loadDraft, rejectDraft };
+    reset, edit, save, loadDraft, rejectDraft, refreshDrafts };
 }

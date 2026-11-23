@@ -18,7 +18,7 @@ procedures_bp = Blueprint("procedures", __name__)
 
 @procedures_bp.before_request
 def protect_management():
-    if request.method != 'OPTIONS' and request.endpoint not in {'procedures.list_procedures', 'procedures.resolve'}:
+    if request.method != 'OPTIONS' and request.endpoint not in {'procedures.list_procedures', 'procedures.resolve', 'procedures.summary'}:
         require_staff()
 
 
@@ -40,6 +40,12 @@ def create_procedure():
     if not payload.documents:
         abort(400, description='Thủ tục mới bắt buộc có tài liệu nguồn. Dùng luồng tạo mới kèm upload tài liệu.')
     return jsonify(procedure=procedure_service.serialize(procedure_service.save(payload))), 201
+
+
+@procedures_bp.get('/procedures/next-code')
+def next_code():
+    from services.procedure_code_service import suggest
+    return jsonify(code=suggest())
 
 
 def uploaded_file_metadata(default_title):
@@ -90,6 +96,15 @@ def upload_procedure_document(procedure_id):
 @procedures_bp.get("/procedures/<procedure_id>")
 def detail(procedure_id):
     return jsonify(procedure=procedure_service.serialize(procedure_service.require_procedure(procedure_id)))
+
+
+@procedures_bp.get('/procedures/<procedure_id>/summary')
+def summary(procedure_id):
+    from services.procedure_summary_service import summarize
+    procedure = procedure_service.require_procedure(procedure_id)
+    if procedure.status != 'active':
+        abort(404, description='Thủ tục chưa công bố')
+    return jsonify(summary=summarize(procedure))
 
 
 @procedures_bp.put("/procedures/<procedure_id>")
