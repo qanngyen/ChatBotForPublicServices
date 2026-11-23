@@ -67,6 +67,9 @@ class HttpClient:
     def patch(self, path, **kwargs):
         return self.request('PATCH', path, **kwargs)
 
+    def put(self, path, **kwargs):
+        return self.request('PUT', path, **kwargs)
+
     def delete(self, path, **kwargs):
         return self.request('DELETE', path, **kwargs)
 
@@ -103,7 +106,7 @@ def main():
         client.environ_base['HTTP_X_CSRF_TOKEN'] = login.json['csrf_token']
         doc = client.post('/api/documents', json={
             'title':'KIỂM THỬ KỸ THUẬT ' + tag,
-            'content':'DỮ LIỆU MÔ PHỎNG, KHÔNG PHẢI QUY ĐỊNH HÀNH CHÍNH.\nTrình tự thực hiện\nBước mô phỏng: kiểm tra biểu mẫu thử nghiệm.\nThành phần hồ sơ\nGIAY_TO_MO_PHONG dùng để kiểm tra hệ thống RAG.',
+            'content':'DỮ LIỆU MÔ PHỎNG, KHÔNG PHẢI QUY ĐỊNH HÀNH CHÍNH.\nTrình tự thực hiện\nBước 1: Kiểm tra biểu mẫu thử nghiệm.\nThành phần hồ sơ\n- GIAY_TO_MO_PHONG, 01 bản chính, dùng để kiểm tra hệ thống RAG.',
         })
         assert doc.status_code == 201, 'Real embedding ingestion failed: ' + str(doc.json.get('message', doc.status_code))
         document_id = doc.json['document']['id']
@@ -118,12 +121,23 @@ def main():
         code = 'TEST-' + tag
         procedure = client.post('/api/procedures', json={
             'code':code, 'name':'Thủ tục mô phỏng ' + tag,
-            'documents':[{'document_id':document_id}],
-            'steps':[{'step_number':1, 'name':'Bước mô phỏng kiểm tra biểu mẫu', 'source_document_id':document_id}],
-            'requirements':[{'name':'GIAY_TO_MO_PHONG', 'quantity':1, 'source_document_id':document_id}],
+            'status': 'archived', 'documents': [{'document_id': document_id}],
         })
         assert procedure.status_code == 201
         procedure_id = procedure.json['procedure']['id']
+        draft_response = client.post(f'/api/procedures/{procedure_id}/extract', json={'document_id': document_id})
+        assert draft_response.status_code == 201, str(draft_response.json)
+        draft = draft_response.json['draft']
+        assert draft['method'] == 'vilegalbert_embeddings_structure_v1' and draft['status'] == 'pending'
+        assert draft['proposal']['steps'] and draft['proposal']['requirements'], 'Structured proposal missing'
+        assert not client.post('/api/search', json={'message': code}).json['sources'], 'Unapproved draft was published'
+        proposal = draft['proposal']
+        proposal['status'] = 'active'
+        for item in proposal['requirements']:
+            item['is_required'] = True
+        assert client.put(f"/api/procedure-drafts/{draft['id']}", json=proposal).status_code == 200
+        assert client.post(f"/api/procedure-drafts/{draft['id']}/approve", json=proposal).status_code == 200
+        print('PASS real ViLegalBERT extraction -> editable draft -> explicit approval')
         first = events(client.post('/api/chat', json={'message':'Hướng dẫn thủ tục ' + code}))
         conversation_id = first[0]['conversation_id']
         assert next(event['procedure']['id'] for event in first if event.get('procedure')) == procedure_id

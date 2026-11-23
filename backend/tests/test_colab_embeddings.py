@@ -248,11 +248,12 @@ def test_disabled_reindex_does_not_erase_existing_vectors(app, client):
 
 
 def load_colab_module():
-    path = Path(__file__).resolve().parents[2] / 'colab' / 'embedding_server.py'
-    spec = importlib.util.spec_from_file_location('colab_embedding_server', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    import importlib
+    import sys
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return importlib.import_module('colab.embedding_server')
 
 
 def test_windows_cover_long_document_and_profile_hash_is_identical():

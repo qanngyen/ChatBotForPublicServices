@@ -38,6 +38,7 @@ def create_app(config_object=Config):
     from routes.procedures import procedures_bp
     from routes.auth import auth_bp
     from routes.embeddings import embeddings_bp
+    from routes.procedure_drafts import drafts_bp
 
     app.register_blueprint(chat_bp, url_prefix="/api")
     app.register_blueprint(conversations_bp, url_prefix="/api")
@@ -45,12 +46,15 @@ def create_app(config_object=Config):
     app.register_blueprint(procedures_bp, url_prefix="/api")
     app.register_blueprint(auth_bp, url_prefix="/api")
     app.register_blueprint(embeddings_bp, url_prefix='/api')
+    app.register_blueprint(drafts_bp, url_prefix='/api')
 
     import models.conversation  # noqa: F401 - đăng ký metadata migration
     import models.document  # noqa: F401
     import models.chunk  # noqa: F401
     import models.procedure  # noqa: F401
     import models.user  # noqa: F401
+    import models.procedure_draft  # noqa: F401
+    import models.procedure_upload  # noqa: F401
 
     @app.get("/api/health")
     def health():
@@ -86,7 +90,7 @@ def create_app(config_object=Config):
     def ready():
         from sqlalchemy import text
         try:
-            for table in ("documents", "chunks", "conversations", "messages", "procedures", "procedure_steps", "procedure_requirements", "procedure_chunks", "users", "auth_sessions"):
+            for table in ("documents", "chunks", "conversations", "messages", "procedures", "procedure_steps", "procedure_requirements", "procedure_chunks", "users", "auth_sessions", "procedure_drafts", "procedure_uploads"):
                 db.session.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
         except SQLAlchemyError:
             db.session.rollback()

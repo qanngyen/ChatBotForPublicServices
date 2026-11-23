@@ -41,11 +41,13 @@ def new_client():
     )
 
 
-def request_json(client, method, url, **kwargs):
+def request_json(client, method, url, *, missing_message=None, **kwargs):
     try:
         response = client.request(method, url, **kwargs)
     except httpx.RequestError:
         raise EmbeddingServiceError('Không kết nối được Colab hoặc đã hết thời gian chờ; kiểm tra runtime và endpoint') from None
+    if response.status_code == 404 and missing_message:
+        raise EmbeddingServiceError(missing_message)
     if response.status_code in {401, 403}:
         raise EmbeddingServiceError('Colab từ chối API key; kiểm tra EMBEDDING_API_KEY')
     if response.status_code == 409:

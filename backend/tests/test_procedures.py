@@ -107,7 +107,7 @@ def test_source_removed_after_document_delete_and_old_answer_snapshot_retained(c
 def test_replace_changes_scope_without_stale_steps(client):
     doc = document(client)
     procedure = catalog(client, [doc['id']], steps=[{'step_number': 1, 'name': 'Old', 'source_document_id': doc['id']}])
-    response = client.put('/api/procedures/' + procedure['id'], json={'code': procedure['code'], 'name': procedure['name'], 'documents': []})
+    response = client.put('/api/procedures/' + procedure['id'], json={'code': procedure['code'], 'name': procedure['name'], 'status': 'archived', 'documents': []})
     assert response.status_code == 200
     assert response.json['procedure']['steps'] == []
     assert client.post('/api/search', json={'message': 'ALPHA'}).json['sources'] == []

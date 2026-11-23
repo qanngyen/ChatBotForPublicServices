@@ -19,6 +19,8 @@ def test_initial_migration_runs_on_fresh_database(tmp_path):
         upgrade(directory=str(Path(__file__).resolve().parents[1] / 'migrations'))
         tables = inspect(db.engine).get_table_names()
         assert {'documents', 'chunks', 'messages', 'conversations', 'alembic_version'} <= set(tables)
+        assert 'procedure_drafts' in tables
+        assert 'procedure_uploads' in tables
         assert 'sources' in {column['name'] for column in inspect(db.engine).get_columns('messages')}
         assert {'procedures', 'procedure_documents', 'procedure_chunks', 'procedure_steps', 'procedure_requirements'} <= set(tables)
 

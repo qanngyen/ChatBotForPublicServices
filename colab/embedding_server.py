@@ -113,7 +113,8 @@ def create_app(encoder, api_key):
     @app.middleware('http')
     async def body_limit(request, call_next):
         length = request.headers.get('content-length')
-        if length and (not length.isdigit() or int(length) > 2_000_000):
+        maximum = 16 * 1024 * 1024 if request.url.path == '/v1/extract' else 2_000_000
+        if length and (not length.isdigit() or int(length) > maximum):
             return JSONResponse({'detail': 'Invalid or oversized request'}, status_code=413)
         return await call_next(request)
 
@@ -141,4 +142,9 @@ def create_app(encoder, api_key):
             raise HTTPException(status_code=422, detail='Invalid text or model output') from None
         return {'model': encoder.profile['model'], 'profile_id': encoder.profile_id, 'dimensions': encoder.profile['dimensions'], 'data': [{'index': index, 'embedding': vector} for index, vector in enumerate(vectors)]}
 
+    try:
+        from .procedure_extraction import register_procedure_extraction
+    except ImportError:
+        from procedure_extraction import register_procedure_extraction
+    register_procedure_extraction(app, encoder.encode, encoder.profile, encoder.profile_id, authorized, lock)
     return app

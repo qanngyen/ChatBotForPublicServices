@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Sources from './components/chat/Sources';
-import Documents from './pages/Documents';
 import Procedures from './pages/Procedures';
 import AuthGate from './components/AuthGate';
 import AccountMenu from './components/AccountMenu';
 import { api, sendChat } from './services/api';
-import type { Conversation, DocumentRecord, Health, Message, Source, ProcedureSummary, User } from './types';
+import type { Conversation, Health, Message, Source, ProcedureSummary, User } from './types';
 
 const suggestions = ['Thành phần hồ sơ đăng ký khai sinh', 'Thời hạn giải quyết thủ tục', 'Cơ quan tiếp nhận hồ sơ'];
 
@@ -16,13 +15,11 @@ export default function App() {
 
 function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }) {
   const isStaff = user.role === 'staff';
-  const [page, setPage] = useState<'chat' | 'documents' | 'procedures'>('chat');
+  const [page, setPage] = useState<'chat' | 'procedures'>('chat');
   const [procedures, setProcedures] = useState<ProcedureSummary[]>([]);
   const [selectedProcedureId, setSelectedProcedureId] = useState('');
   const [health, setHealth] = useState<Health | null>(null);
-  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [places, setPlaces] = useState<string[]>([]);
-  const [documentTotal, setDocumentTotal] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -36,21 +33,9 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
   const end = useRef<HTMLDivElement>(null);
 
   const refreshDocuments = useCallback(async () => {
-    if (!isStaff) {
-      const facets = await api<{ jurisdictions: string[] }>('/documents/facets');
-      setPlaces(facets.jurisdictions); return;
-    }
-    const [result, facets] = await Promise.all([
-      api<{ documents: DocumentRecord[]; total: number }>('/documents?limit=100'),
-      api<{ jurisdictions: string[] }>('/documents/facets'),
-    ]);
-    setDocuments(result.documents); setDocumentTotal(result.total);
+    const facets = await api<{ jurisdictions: string[] }>('/documents/facets');
     setPlaces(facets.jurisdictions);
-  }, [isStaff]);
-  async function loadMoreDocuments() {
-    const result = await api<{ documents: DocumentRecord[] }>('/documents?limit=100&offset=' + documents.length);
-    setDocuments(previous => [...previous, ...result.documents]);
-  }
+  }, []);
   const refreshConversations = useCallback(async () => {
     const result = await api<{ conversations: Conversation[] }>('/conversations?limit=100');
     setConversations(result.conversations);
@@ -129,23 +114,22 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
       <button className="new-chat" onClick={newConversation} disabled={busy}><span>＋</span> Cuộc trò chuyện mới <span>↗</span></button>
       <div className="sidebar-label">KHÔNG GIAN LÀM VIỆC</div>
       <button className={`nav-item ${page === 'chat' ? 'active' : ''}`} disabled={busy} onClick={() => setPage('chat')}><span>◌</span> Tra cứu thủ tục</button>
-      {isStaff && <><button className={`nav-item ${page === 'documents' ? 'active' : ''}`} disabled={busy} onClick={() => setPage('documents')}><span>▤</span> Kho tài liệu <span className="nav-count">{documentTotal}</span></button>
-      <button className={`nav-item ${page === 'procedures' ? 'active' : ''}`} disabled={busy} onClick={() => setPage('procedures')}><span>☷</span> Danh mục thủ tục <span className="nav-count">{procedures.length}</span></button></>}
+      {isStaff && <button className={`nav-item ${page === 'procedures' ? 'active' : ''}`} disabled={busy} onClick={() => setPage('procedures')}><span>☷</span> Quản lý thủ tục <span className="nav-count">{procedures.length}</span></button>}
       <div className="sidebar-label history-label">HỘI THOẠI GẦN ĐÂY</div>
       <div className="history-list">{conversations.length === 0 && <p className="small muted">Chưa có hội thoại.</p>}{conversations.map(conversation => <button key={conversation.id} disabled={busy} className={conversationId === conversation.id ? 'current' : ''} onClick={() => openConversation(conversation.id)} title={conversation.title}>◌ <span>{conversation.title}</span></button>)}</div>
       <div className="sidebar-footer"><span className={`connection-dot ${health ? 'connected' : ''}`} /><div>{health ? 'Backend đã kết nối' : 'Chưa kết nối backend'}<span>Không gian nghiên cứu local</span></div></div>
     </aside>
     <main className="workspace">
       <AccountMenu user={user} logout={logout} disabled={busy} />
-      <header className="topbar"><div><span className="breadcrumb">Không gian làm việc</span><span className="divider">/</span><strong>{page === 'chat' ? 'Tra cứu thủ tục' : page === 'procedures' ? 'Danh mục thủ tục' : 'Kho tài liệu'}</strong></div><span className="mode-badge"><span />{health?.answer_mode === 'llm' ? 'Generative model' : health?.embedding_provider === 'colab_http' ? 'RAG - BERT / Colab' : 'RAG - BM25'}</span></header>
+      <header className="topbar"><div><span className="breadcrumb">Không gian làm việc</span><span className="divider">/</span><strong>{page === 'chat' ? 'Tra cứu thủ tục' : 'Quản lý thủ tục'}</strong></div><span className="mode-badge"><span />{health?.answer_mode === 'llm' ? 'Generative model' : health?.embedding_provider === 'colab_http' ? 'RAG - BERT / Colab' : 'RAG - BM25'}</span></header>
       {error && <div role="alert" className="alert error global-error">{error}<button onClick={() => setError('')} aria-label="Đóng thông báo">✕</button></div>}
-      {page === 'documents' && isStaff ? <Documents documents={documents} total={documentTotal} refresh={refreshDocuments} loadMore={loadMoreDocuments} /> : page === 'procedures' && isStaff ? <Procedures documents={documents} procedures={procedures} refresh={async () => { await Promise.all([refreshProcedures(), refreshDocuments()]); }} /> : <div className="chat-layout">
+      {page === 'procedures' && isStaff ? <Procedures procedures={procedures} refresh={async () => { await Promise.all([refreshProcedures(), refreshDocuments()]); }} /> : <div className="chat-layout">
         <section className="chat-main">
           <div className="procedure-filter"><label>Thủ tục<select value={selectedProcedureId} disabled={busy} onChange={event => setSelectedProcedureId(event.target.value)}><option value="">Tự nhận diện từ câu hỏi</option>{procedures.filter(procedure => procedure.status === 'active').map(procedure => <option key={procedure.id} value={procedure.id}>{procedure.name} ({procedure.code})</option>)}</select></label></div>
           <div className="mobile-history"><label>Hội thoại<select value={conversationId || ''} disabled={busy} onChange={event => event.target.value ? openConversation(Number(event.target.value)) : newConversation()}><option value="">Cuộc trò chuyện mới</option>{conversations.map(conversation => <option key={conversation.id} value={conversation.id}>{conversation.title}</option>)}</select></label></div>
           <div className="filterbar"><label>Địa bàn<select value={jurisdiction} disabled={busy} onChange={event => setJurisdiction(event.target.value)}><option value="">Chưa chọn / toàn quốc</option>{places.map(place => <option key={place}>{place}</option>)}</select></label><label>Thời điểm<input type="date" value={asOf} disabled={busy} onChange={event => setAsOf(event.target.value)} aria-label="Thời điểm áp dụng; để trống dùng hôm nay" /></label>{conversationId && <button className="delete-chat" onClick={deleteConversation} disabled={busy}>Xóa hội thoại</button>}</div>
           <div className="messages" aria-live="polite" aria-busy={busy}>
-            {messages.length === 0 ? <div className="welcome"><div className="welcome-icon">✳</div><div className="eyebrow">THÔNG TIN RÕ RÀNG. CÓ NGUỒN ĐỐI CHIẾU.</div><h1>Bạn cần tìm hiểu<br />thủ tục nào hôm nay?</h1><p>Tra cứu hồ sơ, trình tự và cơ quan thực hiện<br className="desktop-break" /> từ tài liệu dịch vụ công bạn đã cung cấp.</p><div className="suggestions">{suggestions.map((text, index) => <button key={text} onClick={() => setDraft(text)}><span className="suggestion-icon">{['▤', '◷', '⌂'][index]}</span><span>{text}</span><span>↗</span></button>)}</div>{isStaff && (documentTotal === 0 ? <button className="empty-action" onClick={() => setPage('documents')}>Bắt đầu bằng việc thêm tài liệu nguồn →</button> : procedures.length === 0 && <button className="empty-action" onClick={() => setPage('procedures')}>Tạo thủ tục và gắn tài liệu nguồn →</button>)}</div> : <div className="message-list">{messages.map(message => <article className={`message ${message.role}`} key={message.id}><div className="message-avatar">{message.role === 'user' ? 'B' : '✳'}</div><div className="message-body"><div className="message-author">{message.role === 'user' ? 'Bạn' : 'Trợ lý Công dân'}{message.answer_data?.procedure && <span className="procedure-tag"> · {message.answer_data.procedure.name}</span>}</div><div className="message-content">{message.content || (message.status === 'pending' ? 'Đang xác định thủ tục và tìm tài liệu…' : 'Câu trả lời chưa hoàn tất.')}</div>{message.status === 'interrupted' && <div className="small muted">Câu trả lời bị gián đoạn.</div>}{message.answer_data?.candidates?.map(candidate => <button key={candidate.id} className="citation-button" disabled={busy} onClick={() => { setSelectedProcedureId(candidate.id); setDraft('Hướng dẫn thủ tục ' + candidate.name); }}>{candidate.name} ({candidate.code}) →</button>)}{message.sources.length > 0 && <><button className="citation-button" onClick={() => setSources(message.sources)}>▤ {message.sources.length} nguồn tài liệu ↗</button><div className="answer-source-links">{message.sources.map(source => <a key={source.chunk_id} href={source.google_file_url || source.source_url || undefined} target="_blank" rel="noreferrer">[{source.citation}] {source.title} · Nguồn ↗</a>)}</div></>}</div></article>)}</div>}
+            {messages.length === 0 ? <div className="welcome"><div className="welcome-icon">✳</div><div className="eyebrow">THÔNG TIN RÕ RÀNG. CÓ NGUỒN ĐỐI CHIẾU.</div><h1>Bạn cần tìm hiểu<br />thủ tục nào hôm nay?</h1><p>Tra cứu hồ sơ, trình tự và cơ quan thực hiện<br className="desktop-break" /> từ tài liệu dịch vụ công bạn đã cung cấp.</p><div className="suggestions">{suggestions.map((text, index) => <button key={text} onClick={() => setDraft(text)}><span className="suggestion-icon">{['▤', '◷', '⌂'][index]}</span><span>{text}</span><span>↗</span></button>)}</div>{isStaff && procedures.length === 0 && <button className="empty-action" onClick={() => setPage('procedures')}>Tạo thủ tục và tải tài liệu nguồn →</button>}</div> : <div className="message-list">{messages.map(message => <article className={`message ${message.role}`} key={message.id}><div className="message-avatar">{message.role === 'user' ? 'B' : '✳'}</div><div className="message-body"><div className="message-author">{message.role === 'user' ? 'Bạn' : 'Trợ lý Công dân'}{message.answer_data?.procedure && <span className="procedure-tag"> · {message.answer_data.procedure.name}</span>}</div><div className="message-content">{message.content || (message.status === 'pending' ? 'Đang xác định thủ tục và tìm tài liệu…' : 'Câu trả lời chưa hoàn tất.')}</div>{message.status === 'interrupted' && <div className="small muted">Câu trả lời bị gián đoạn.</div>}{message.answer_data?.candidates?.map(candidate => <button key={candidate.id} className="citation-button" disabled={busy} onClick={() => { setSelectedProcedureId(candidate.id); setDraft('Hướng dẫn thủ tục ' + candidate.name); }}>{candidate.name} ({candidate.code}) →</button>)}{message.sources.length > 0 && <><button className="citation-button" onClick={() => setSources(message.sources)}>▤ {message.sources.length} nguồn tài liệu ↗</button><div className="answer-source-links">{message.sources.map(source => <a key={source.chunk_id} href={source.google_file_url || source.source_url || undefined} target="_blank" rel="noreferrer">[{source.citation}] {source.title} · Nguồn ↗</a>)}</div></>}</div></article>)}</div>}
             <div ref={end} />
           </div>
           <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="question">Câu hỏi về dịch vụ công</label><textarea id="question" placeholder="Đặt câu hỏi về thủ tục bạn cần tra cứu…" value={draft} maxLength={8000} disabled={busy} rows={2} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><div className="composer-bottom"><span>▤ Trả lời dựa trên kho tài liệu</span>{busy ? <button type="button" className="send-button" onClick={() => abort.current?.abort()} disabled={!abort.current} aria-label="Dừng câu trả lời">■</button> : <button className="send-button" disabled={!draft.trim()} aria-label="Gửi câu hỏi" type="submit">↑</button>}</div></form><p className="composer-note">Kiểm tra nguồn và phạm vi áp dụng. Nội dung trích xuất không thay thế xác nhận của cơ quan tiếp nhận.</p></div>

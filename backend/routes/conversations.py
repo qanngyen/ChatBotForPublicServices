@@ -3,7 +3,7 @@ from sqlalchemy import exists, select
 
 from extensions import db
 from models.conversation import Conversation, Message
-from routes.documents import pagination
+from routes.pagination import pagination
 from services.conversation_service import get_conversation, serialize_message
 
 conversations_bp = Blueprint("conversations", __name__)

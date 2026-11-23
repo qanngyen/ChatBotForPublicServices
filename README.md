@@ -1,195 +1,118 @@
 # Chatbot tra cứu dịch vụ công với RAG
 
-Ứng dụng giúp người dân tra cứu thủ tục, các bước thực hiện, hồ sơ cần chuẩn bị, cơ quan xử lý, thời hạn và lệ phí từ tài liệu do nhân sự hành chính công cung cấp. Câu trả lời có nguồn để đối chiếu; thông tin chưa có trong tài liệu được ghi rõ là thiếu dữ liệu.
+React/TypeScript, Flask và PostgreSQL chạy local. Google Colab chạy **ViLegalBERT, chọn đoạn và xử lý bóc tách đề xuất**. Tài liệu gốc đang lưu local; Google Drive là tích hợp tùy chọn, tạm tắt.
 
-Kiến trúc hiện tại: **React + Flask + PostgreSQL trên máy local; ViLegalBERT trên Google Colab**. Tài liệu gốc lưu local. Google Drive tạm tắt, giữ mã tích hợp để bật lại sau.
+## Trạng thái thực tế
 
-`ntphuc149/ViLegalBERT` tạo embedding, không sinh câu trả lời như LLM. Với `ANSWER_MODE=extractive`, backend ghép dữ liệu có cấu trúc và trích đoạn có nguồn. Vector lưu dạng JSON trong PostgreSQL, tìm cosine chính xác trong bộ nhớ; chưa dùng pgvector hay chỉ mục ANN.
+| Đã có | Chưa có |
+|---|---|
+| Upload, trích xuất văn bản, chia đoạn, tạo vector | OCR cho PDF scan |
+| Danh mục thủ tục, phạm vi nguồn, bước và hồ sơ | Tự tạo danh mục thủ tục đầy đủ từ tài liệu |
+| API `/v1/extract` trên Colab, nháp có nguồn và duyệt/từ chối | Model ViLegalBERT đã fine-tune để bóc tách các trường |
+| Màn hình quản lý gộp thủ tục/tài liệu; bắt buộc file khi tạo mới | OCR và bóc tách đã được đánh giá trên dữ liệu thật |
+| Trả lời theo nguồn, stream SSE, lịch sử riêng | pgvector/ANN và hàng đợi xử lý nền |
 
-## 1. Luồng tổng thể
+**Colab cung cấp `/v1/info`, `/v1/embeddings`, `/v1/extract`.** Cần chạy ô API bóc tách mới trong [notebook](colab/ViLegalBERT_Colab_API.ipynb); runtime Colab cũ không tự cập nhật khi sửa repo local. Endpoint local `/api/procedures/{id}/extract` chỉ điều phối RPC, kiểm tra nguồn trả về và lưu nháp, không chạy bộ bóc tách dự phòng ở local.
+
+ViLegalBERT chọn đoạn theo ngữ nghĩa; hậu xử lý cấu trúc cũng chạy trên Colab để đưa những trường nhận diện được vào form. Checkpoint chưa được fine-tune bóc tách trường, nên đề xuất cần người dùng đối chiếu, chỉnh sửa và duyệt.
+
+## Luồng hiện tại
 
 ```mermaid
 flowchart TD
-    Staff[Nhân sự hành chính công] --> Upload[Tải tệp hoặc dán văn bản]
-    Upload --> Extract[Kiểm tra, trích xuất, làm sạch, chia đoạn]
-    Extract --> Embed[Colab: ViLegalBERT tạo embedding]
-    Embed --> Store[Lưu tệp local; lưu metadata, chunk, vector vào PostgreSQL]
-    Store --> Catalog[Gắn nguồn vào thủ tục; nhập bước và hồ sơ]
-    Citizen[Người dân đặt câu hỏi] --> Auth[Xác thực và lấy lịch sử riêng]
-    Auth --> Resolve[Xác định thủ tục từ mã, tên, aliases hoặc ngữ cảnh]
-    Resolve -->|Chưa rõ hoặc mơ hồ| Clarify[Hỏi lại, chưa tìm vector]
-    Resolve -->|Đã xác định| Scope[Lọc chunk theo thủ tục, trạng thái, địa bàn, hiệu lực]
-    Catalog --> Scope
-    Scope --> Retrieval[BM25 và cosine vector câu hỏi từ Colab]
-    Retrieval --> Fuse[Hợp nhất RRF và lấy dữ kiện có nguồn]
-    Fuse --> Reply[Trả lời có trích dẫn qua SSE]
-    Reply --> History[Lưu câu trả lời và snapshot nguồn]
+    A[Tạo thủ tục trong màn hình quản lý] --> B[Upload tài liệu bắt buộc]
+    B --> C[Local trích xuất và chia đoạn]
+    C --> D[Colab tạo embedding]
+    D --> E[Lưu tệp local và dữ liệu PostgreSQL]
+    E --> F[API extract trên Colab chọn đoạn và bóc tách]
+    F --> G[Nhân sự đối chiếu, sửa và duyệt]
+    G --> H[Áp dụng nguồn và dữ kiện vào thủ tục]
+    Q[Câu hỏi của người dân] --> R[Xác định thủ tục từ catalog hoặc ngữ cảnh]
+    R -->|Chưa rõ| S[Hỏi lại]
+    R -->|Đã xác định| T[Lọc nguồn của thủ tục]
+    H --> T
+    T --> U[BM25 và cosine; hợp nhất RRF]
+    U --> V[Ghép câu trả lời có nguồn; stream và lưu lịch sử]
 ```
 
-### Đăng nhập và phân quyền
+Người dân đăng nhập vào Chat; cán bộ có Chat và **Quản lý thủ tục**, không có màn hình Kho tài liệu riêng. Form tạo mới gồm mã/tên và file bắt buộc. File được gắn với thủ tục qua `procedure_uploads`; thủ tục mới chưa công bố cho đến khi duyệt. Tài liệu bổ sung và thao tác bóc tách lại nằm ngay trong thủ tục đó.
 
-| Vai trò | Quyền |
+Nếu đã lưu được file nhưng Colab bóc tách lỗi, API trả 202 kèm `extraction_error`; thủ tục chưa công bố và file vẫn còn để thử lại. Không có nháp giả hay fallback ở local. Bản nháp mới chưa duyệt không tự thêm nguồn vào phạm vi tra cứu.
+
+## Cấu trúc code
+
+| Vị trí | Trách nhiệm |
 |---|---|
-| `citizen` — người dân | Hỏi chatbot, mở nguồn đang hoạt động, quản lý hội thoại của mình |
-| `staff` — nhân sự hành chính công | Tra cứu và quản lý tài liệu, thủ tục, bước, hồ sơ, chỉ mục |
+| `backend/routes/`, `backend/schemas/` | HTTP/SSE, phân quyền endpoint, kiểm tra đầu vào |
+| `backend/services/` | Nghiệp vụ nhập tài liệu, thủ tục, bản nháp, chat, tài khoản |
+| `backend/ingestion/` | Đọc tệp, làm sạch và chia đoạn; không chạy model hoặc bóc tách trường |
+| `backend/ai/` | Client Colab, hợp đồng embedding, chọn đoạn, cosine, prompt tùy chọn |
+| `backend/models/`, `backend/repositories/` | Schema và truy cập database |
+| `backend/migrations/` | Lịch sử schema; giữ để nâng cấp database hiện có |
+| `frontend/src/pages/` | Các màn hình chính |
+| `frontend/src/hooks/` | State và thao tác biên tập thủ tục/bản nháp |
+| `frontend/src/components/` | Form, đối chiếu nguồn, đăng nhập và chat |
+| `frontend/src/services/`, `frontend/src/types/` | HTTP/SSE, tạo payload và hợp đồng TypeScript |
+| `colab/` | Notebook nối tiếp, API embedding và bộ bóc tách chạy trên Colab |
+| `scripts/`, `evals/` | Công cụ vận hành, smoke test và baseline mô phỏng |
+| `data/raw/` | Tệp nguồn local, Git bỏ qua |
 
-Backend kiểm tra quyền trên API. Phiên dùng cookie HttpOnly và bảng `auth_sessions`; request thay đổi dữ liệu cần `X-CSRF-Token`. Hội thoại được kiểm tra theo chủ tài khoản, kể cả khi gọi API trực tiếp. Đăng ký trên UI chỉ tạo tài khoản người dân.
+Chi tiết trách nhiệm, database và luồng lỗi: [quy trình hệ thống](docs/QUY_TRINH_HE_THONG.md).
 
-### Nhập tài liệu và lập chỉ mục
+## Cấu hình
 
-1. Nhân sự tải TXT/MD UTF-8, PDF có văn bản, DOCX hoặc dán văn bản. Giới hạn request 16 MB, nội dung trích xuất 2 triệu ký tự; PDF tối đa 1.000 trang. PDF scan cần OCR bên ngoài trước.
-2. Flask kiểm tra metadata, trích xuất, làm sạch và chia chunk theo mục/trang. Mặc định chunk 900 ký tự, overlap 120 ký tự.
-3. Tính checksum từ nội dung, metadata và dữ liệu tệp ở chế độ local. Bản trùng đã nhập thành công được tái sử dụng.
-4. Backend gửi nội dung chunk tới Colab theo batch. Colab dùng cùng pipeline tách từ/tokenize/ViLegalBERT/pooling cho tài liệu và câu hỏi, trả vector 768 chiều. Backend kiểm tra model, profile, kích thước và chuẩn hóa vector.
-5. Tệp gốc lưu tại `data/raw/<checksum>`. PostgreSQL lưu metadata, chunk, embedding và mã model/profile trong một transaction. Embedding lỗi thì không ghi tài liệu/chunk dở dang.
-6. UI thông báo kết quả; terminal backend ghi giai đoạn, thời gian và tiến độ từng batch, không ghi nội dung tài liệu hoặc API key.
-
-File local và database không có giao dịch chung: lỗi database sau khi ghi tệp có thể để lại tệp chưa được tham chiếu. Xóa bản ghi tài liệu giữ tệp gốc; API mở tệp vẫn cần bản ghi tài liệu còn tồn tại.
-
-### Biên tập danh mục thủ tục
-
-Upload tài liệu chưa đủ để chatbot nhận diện thủ tục. Nhân sự vào **Danh mục thủ tục**, nhập mã, tên, tên thường gọi (`aliases`), địa bàn và trạng thái; gắn tài liệu và phạm vi chunk. Để trống phạm vi nghĩa là dùng toàn bộ chunk; tài liệu chứa nhiều thủ tục nên chọn đúng các chunk tương ứng.
-
-Sau đó nhập bước thực hiện, giấy tờ, số lượng, hình thức, điều kiện, cơ quan, thời hạn, lệ phí, cách nộp và kết quả nếu nguồn có. Mỗi bước/giấy tờ/thông tin giải quyết phải chọn tài liệu nguồn đã gắn với thủ tục, có thể chỉ rõ chunk. Đây là thao tác biên tập theo nguồn, chưa có model tự trích xuất dữ kiện thủ tục đã được kiểm chứng.
-
-### Xử lý câu hỏi và trả lời
-
-1. Tạo/lấy hội thoại thuộc người đang đăng nhập; lưu câu hỏi và message trả lời `pending`.
-2. **Xác định thủ tục trước khi tìm chunk/vector**: ưu tiên thủ tục được chọn trên UI, sau đó mã/tên/aliases trong catalog. Câu hỏi tiếp dạng chung có thể dùng thủ tục từ câu trả lời gần nhất trong lịch sử server. Câu hỏi nêu rõ thủ tục mới sẽ chuyển ngữ cảnh.
-3. Không xác định được hoặc có nhiều thủ tục phù hợp: yêu cầu làm rõ, không tìm vector toàn kho để đoán thủ tục.
-4. Lấy chunk đã gắn với thủ tục; lọc trạng thái, ngày hiệu lực, địa bàn và nguồn có thể tham chiếu. File local bị thiếu không được dùng làm nguồn.
-5. Chạy BM25. Khi bật `colab_http`, tạo vector câu hỏi trên Colab và tìm cosine trên tập chunk đã lọc; hợp nhất thứ hạng bằng RRF. Điểm RRF không phải xác suất đúng.
-6. Lấy bước, hồ sơ và thông tin giải quyết có nguồn thuộc cùng phạm vi hợp lệ. Thiếu nguồn thì báo thiếu; nguồn địa phương mà chưa chọn địa bàn thì hỏi địa bàn trước.
-7. Ghép câu trả lời và mã trích dẫn `[1]`, `[2]`… Link nguồn local là `/api/documents/<id>/file`, yêu cầu đăng nhập. URL do backend cấp, không do model tự tạo.
-8. Stream về React bằng SSE; lưu nội dung, thủ tục, dữ liệu trả lời và snapshot nguồn. Lỗi/ngắt stream lưu `interrupted`. Snapshot còn trong lịch sử dù nguồn sau đó thay đổi; link có thể không mở được nếu bản ghi nguồn đã bị xóa.
-
-## 2. Cấu trúc repo
-
-```text
-backend/
-  app.py, config.py, extensions.py   Khởi tạo Flask, cấu hình, database
-  routes/, schemas/                 HTTP/SSE và kiểm tra request
-  services/                         Điều phối nhập tài liệu, RAG, phân quyền
-  ingestion/                        Đọc, trích xuất, làm sạch, chia đoạn, index
-  ai/                               Client Colab, hợp đồng embedding, cosine, prompt
-  models/, repositories/            Schema SQLAlchemy và query
-  migrations/                       Lịch sử Alembic, cần giữ để nâng cấp DB
-  tests/                            Kiểm thử backend và tích hợp
-frontend/src/
-  App.tsx                           Chat, lịch sử, bộ lọc, điều hướng
-  pages/, components/               Tài liệu, thủ tục, đăng nhập, tài khoản, nguồn
-  services/, types/                 HTTP/CSRF, parser SSE và hợp đồng TypeScript
-colab/
-  ViLegalBERT_Colab_API.ipynb         Các cell nối tiếp model/tokenizer đã nạp
-  embedding_server.py                Server độc lập và kiểm thử hợp đồng Colab
-scripts/                            DB, tài khoản, model, reindex, smoke test
-evals/                              Corpus mô phỏng và baseline offline
-docs/                               API, tài khoản, UAT, Drive để sau
-data/raw/                           Tệp nguồn local, không đưa vào Git
-```
-
-File `.env`, token, log, tệp nguồn, virtualenv và dependency/build được Git bỏ qua. Không đưa mật khẩu hay API key thật vào file mẫu.
-
-## 3. Database
-
-Ứng dụng dùng database theo `DATABASE_URL` trong `backend/.env`; không tự chuyển sang database khác chỉ vì nó có sẵn trên máy.
-
-| Bảng | Dữ liệu |
+| File riêng tư | Nội dung |
 |---|---|
-| `users`, `auth_sessions` | Tài khoản, vai trò, mật khẩu hash, phiên và CSRF |
-| `documents` | Tên tệp, checksum, metadata, trạng thái, hiệu lực, tham chiếu nguồn |
-| `chunks` | Văn bản, vị trí, trang/mục, loại nội dung, embedding JSON, model/profile |
-| `procedures` | Mã, tên, aliases, địa bàn, thông tin giải quyết |
-| `procedure_documents`, `procedure_chunks` | Tài liệu và phạm vi chunk của thủ tục |
-| `procedure_steps` | Bước thực hiện và tài liệu/chunk nguồn |
-| `procedure_requirements` | Giấy tờ, số lượng, hình thức, điều kiện và nguồn |
-| `conversations`, `messages` | Chủ hội thoại, nội dung, trạng thái, thủ tục, snapshot nguồn |
+| `backend/.env` | `DATABASE_URL`, origin, lưu tài liệu, phiên, retrieval |
+| `backend/.env.colab` | `EMBEDDING_*`, `ANSWER_MODE` |
 
-Colab chỉ tính embedding; PostgreSQL local lưu vector. Các trường Drive giữ trong schema để hỗ trợ dữ liệu cũ và tích hợp sau này. Backup cần gồm **PostgreSQL và `data/raw/`**.
-
-## 4. Cấu hình
-
-Giữ cấu hình riêng đã có. Khi cài mới, tạo `backend/.env` từ `.env.example` và `backend/.env.colab` từ `backend/.env.colab.example`.
-
-| File | Nội dung |
-|---|---|
-| `backend/.env` | `DATABASE_URL`, origin, lưu local, phiên đăng nhập, retrieval |
-| `backend/.env.colab` | Provider, URL Colab, API key, model, profile, dimensions, batch, timeout |
-
-Với `EMBEDDING_*` và `ANSWER_MODE`, ưu tiên **biến môi trường tiến trình → `.env.colab` → `.env`**. Database và đăng nhập chỉ lấy từ biến môi trường/`.env`. Sửa cấu hình cần restart backend.
+Với cấu hình model, ưu tiên **biến môi trường tiến trình → `.env.colab` → `.env`**. Database và đăng nhập không bị ghi đè bởi `.env.colab`. Sau mỗi lần sửa file cấu hình, dừng và chạy lại backend.
 
 ```dotenv
-# backend/.env
+# backend/.env — luồng hiện tại
 LOCAL_DOCUMENTS_ENABLED=true
 GOOGLE_DRIVE_FOLDER_ID=
 ```
 
-Colab: lấy giá trị thật từ ô cuối notebook, không tự đoán profile.
+Colab: copy cấu hình thật từ ô cuối notebook vào `.env.colab`, gồm provider `colab_http`, URL có `/v1`, API key, model `ntphuc149/ViLegalBERT`, profile ID và dimensions 768. Không tự đoán profile, không ghi khóa vào `.example`.
 
-```dotenv
-# backend/.env.colab
-EMBEDDING_PROVIDER=colab_http
-EMBEDDING_BASE_URL=https://YOUR-ENDPOINT.ngrok-free.dev/v1
-EMBEDDING_API_KEY=YOUR_PRIVATE_API_KEY
-EMBEDDING_MODEL=ntphuc149/ViLegalBERT
-EMBEDDING_PROFILE_ID=PROFILE_ID_FROM_NOTEBOOK
-EMBEDDING_DIMENSIONS=768
-EMBEDDING_BATCH_SIZE=8
-EMBEDDING_TIMEOUT_SECONDS=120
-ANSWER_MODE=extractive
-```
+## Chạy trên Windows
 
-Chi tiết: [hướng dẫn Colab](colab/README.md). Không cần Torch/Transformers hoặc trọng số BERT trên máy backend. Nội dung chunk/câu hỏi cần embedding được gửi tới Colab; database, mật khẩu và phiên người dùng ở local.
+Yêu cầu: Python 3.12+, Node.js 22.12+ hoặc 24, PostgreSQL và API Colab đang chạy. Ví dụ dưới dùng **PowerShell**, bắt đầu tại gốc repo. Trong Git Bash, thay đường dẫn executable bằng `./.venv/Scripts/python.exe`.
 
-## 5. Cài đặt và chạy trên Windows
-
-Yêu cầu: Python 3.12+, Node.js 22.12+ hoặc 24, PostgreSQL đang chạy. Lệnh dưới dùng **PowerShell**, bắt đầu từ gốc repo. Trong Git Bash, dùng đường dẫn `./.venv/Scripts/python.exe` thay cho `.\.venv\Scripts\python.exe`.
-
-### Chuẩn bị dependency và database
+### Cài đặt lần đầu
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-# Chỉ tạo file nếu chưa có; giữ cấu hình hiện tại:
 if (!(Test-Path backend/.env)) { Copy-Item .env.example backend/.env }
+if (!(Test-Path backend/.env.colab)) { Copy-Item backend/.env.colab.example backend/.env.colab }
 ```
 
-Sửa `DATABASE_URL` theo database, port và mật khẩu PostgreSQL của bạn. Ký tự đặc biệt trong mật khẩu cần URL-encode. Sau đó:
+Sửa `DATABASE_URL` trong `.env` theo PostgreSQL của bạn, điền cấu hình thật từ Colab. File mẫu dùng SQLite để có thể khởi động khi chưa cấu hình; ứng dụng không tự chọn database khác đang tồn tại trên máy.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/database.py
-# Chỉ thêm --create nếu database cấu hình chưa tồn tại.
+# Chỉ dùng --create nếu database cấu hình chưa tồn tại.
 cd backend
 ..\.venv\Scripts\python.exe -m flask --app app:create_app db upgrade
 cd ..
 .\.venv\Scripts\python.exe scripts/bootstrap_accounts.py
-```
-
-Bootstrap tạo `nguoidan` và `hanhchinh` nếu chưa có, in mật khẩu ngẫu nhiên một lần; chạy lại không thay mật khẩu tài khoản đã có. Mật khẩu đã đổi trong database local không được hardcode vào repo.
-
-### Colab
-
-Chạy notebook model hiện có, sau đó các cell nối tiếp trong [notebook API](colab/ViLegalBERT_Colab_API.ipynb). Lưu cấu hình ô cuối vào `backend/.env.colab`, kiểm tra:
-
-```powershell
 .\.venv\Scripts\python.exe scripts/check_embeddings.py
 ```
 
-### Terminal 1 — backend
+Bootstrap tạo `nguoidan` và `hanhchinh` nếu chưa có; mật khẩu ngẫu nhiên chỉ in lúc tạo. Chạy lại giữ mật khẩu tài khoản hiện có. Không lưu mật khẩu database local trong README.
+
+### Terminal 1: backend
 
 ```powershell
 cd backend
 ..\.venv\Scripts\python.exe -u -X utf8 -m flask --app app:create_app run --host 127.0.0.1 --port 5000 --no-reload
 ```
 
-Terminal hiển thị tiến độ nhập tài liệu, batch Colab và lỗi. Nếu muốn ghi file log, dùng lệnh thay thế sau từ `backend/` (không chạy đồng thời hai backend):
+Lệnh này chạy từ **`backend/`**. Giữ terminal mở để theo dõi các giai đoạn và từng batch Colab. Dòng cảnh báo development server không phải lỗi khởi động.
 
-```powershell
-New-Item -ItemType Directory -Force logs | Out-Null
-..\.venv\Scripts\python.exe -u -X utf8 -m flask --app app:create_app run --host 127.0.0.1 --port 5000 --no-reload 2>&1 | ForEach-Object { $_.ToString() } | Tee-Object -FilePath logs/backend.log -Append
-```
-
-### Terminal 2 — frontend
+### Terminal 2: frontend
 
 ```powershell
 cd frontend
@@ -197,21 +120,9 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Mở **http://127.0.0.1:5173**. Vite proxy `/api` tới Flask cổng 5000. `/api/health` kiểm tra tiến trình, `/api/ready` kiểm tra database/schema; cả hai không khẳng định Colab đang hoạt động.
+Mở **http://127.0.0.1:5173**. Vite proxy `/api` tới backend cổng 5000. Mỗi cổng chỉ chạy một tiến trình server của dự án.
 
-### Thử trên UI
-
-1. Đăng nhập `hanhchinh`, kiểm tra Colab trong Kho tài liệu.
-2. Nhập tài liệu thật và kiểm tra nội dung trích xuất.
-3. Tạo thủ tục, gắn nguồn, nhập bước/hồ sơ/thông tin giải quyết.
-4. Dùng trình duyệt khác hoặc cửa sổ ẩn danh đăng nhập `nguoidan`.
-5. Hỏi theo tên/mã, hỏi tiếp về hồ sơ, mở trích dẫn và kiểm tra lịch sử.
-
-Checklist: [UAT](docs/UAT.md).
-
-## 6. Kiểm thử và công cụ vận hành
-
-Từ gốc repo:
+## Kiểm thử và vận hành
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-test.txt
@@ -222,39 +133,26 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Backend test dùng SQLite tạm và model giả lập; `backend/requirements-test.txt` chứa pytest và FastAPI cho kiểm thử hợp đồng Colab. CI chạy bộ này; hai kiểm thử adapter Drive cần thêm dependency tùy chọn `requirements-drive.txt`, nếu chưa cài sẽ được bỏ qua. Eval chỉ kiểm tra baseline trên corpus mô phỏng, không sửa database người dùng và không chứng minh độ chính xác pháp lý.
+Backend test dùng SQLite tạm và model giả lập. Các test adapter Drive cần thêm dependency tùy chọn `backend/requirements-drive.txt`. Eval dùng corpus mô phỏng, không kết luận độ chính xác pháp lý.
 
-Chạy công cụ Python bên dưới bằng `.\.venv\Scripts\python.exe -X utf8` từ gốc repo:
+Chạy script bằng `.\.venv\Scripts\python.exe -X utf8` từ gốc repo:
 
-| Công cụ | Mục đích |
+| Script | Công dụng |
 |---|---|
-| `scripts/database.py` | Kiểm tra DB; `--create` tạo database cấu hình nếu chưa tồn tại |
-| `scripts/bootstrap_accounts.py` | Tạo hai tài khoản ban đầu, giữ mật khẩu đã có |
-| `scripts/check_embeddings.py` | Kiểm tra Colab thật, profile/vector |
-| `scripts/reindex_embeddings.py --all` | Tạo lại vector mọi tài liệu, gồm cả bản lưu trữ |
-| `scripts/smoke_postgres.py` | Kiểm tra database thật bằng dữ liệu tạm, không cần Colab |
-| `scripts/smoke_colab_rag.py --base-url http://127.0.0.1:5173` | Kiểm tra HTTP + database + Colab thật, rồi dọn dữ liệu thử |
+| `scripts/database.py` | Kiểm tra database cấu hình |
+| `scripts/check_embeddings.py --extraction` | Kiểm tra Colab thật, embedding và API bóc tách mới |
+| `scripts/reindex_embeddings.py --all` | Tạo lại vector mọi tài liệu, cả bản lưu trữ |
+| `scripts/smoke_postgres.py` | Smoke test DB thật, không cần Colab |
+| `scripts/smoke_colab_rag.py --base-url http://127.0.0.1:5173` | Smoke test HTTP, embedding, nháp, duyệt và chat với Colab thật |
 
-Smoke test dùng dữ liệu kỹ thuật mô phỏng, không phải dữ liệu hành chính thật.
+Smoke test tự tạo/dọn dữ liệu kỹ thuật riêng. Không chạy Colab smoke khi endpoint chưa sẵn sàng. Sao lưu cần cả **PostgreSQL và `data/raw/`**.
 
-## 7. Cập nhật và xử lý lỗi
+## Giới hạn và tùy chọn giữ lại
 
-| Tình huống | Cách xử lý |
-|---|---|
-| URL/key Colab đổi, profile giữ nguyên | Sửa `.env.colab`, restart; không cần reindex |
-| Model/tokenizer/pooling/profile đổi | Cập nhật profile và reindex trước khi tra cứu semantic |
-| Colab lỗi/timeout | Xem log, kiểm tra runtime/endpoint/key; không có fallback model âm thầm |
-| Nội dung tài liệu/chunk cần đổi | Nhập bản mới, gắn lại nguồn, lưu trữ bản cũ; reindex chỉ đổi vector |
-| Upload xong nhưng chưa tìm được thủ tục | Tạo catalog và gắn tài liệu/chunk trước khi hỏi |
-| Không có nguồn phù hợp | Kiểm tra trạng thái, địa bàn, hiệu lực, phạm vi chunk, tệp gốc |
-| Cần chạy offline tạm | Đặt `EMBEDDING_PROVIDER=disabled` trong cấu hình có ưu tiên cao nhất; chỉ còn BM25 |
+- Embedding đang lưu JSON, cosine/BM25 chạy trong bộ nhớ trên nguồn đã lọc; không phải vector index pgvector. Có giới hạn `RETRIEVAL_MAX_CHUNKS`.
+- PDF scan chưa có OCR; nhập và tạo nháp chạy đồng bộ, chưa có worker. Mỗi bản nháp chỉ xét một tập đoạn được chọn, không bảo đảm đầy đủ nội dung văn bản.
+- `ANSWER_MODE=extractive` ghép dữ kiện đã biên tập và trích đoạn. Adapter LLM, `sentence_transformers`, `local_http` được giữ để tương thích nhưng không phải cấu hình ViLegalBERT hiện tại.
+- Google Drive giữ như tích hợp tùy chọn; không cần kết nối để dùng local. Xem [hướng dẫn Drive](docs/GOOGLE_DRIVE.md) khi làm phần này sau.
+- Colab phụ thuộc runtime. Đổi URL/key cùng profile thì chỉ cần restart backend; đổi profile/model cần reindex. Không có fallback model âm thầm.
 
-## 8. Tùy chọn và giới hạn
-
-- **Drive:** để sau. Khi bật lại, theo [hướng dẫn Drive](docs/GOOGLE_DRIVE.md), đặt `LOCAL_DOCUMENTS_ENABLED=false` và cấu hình folder/token.
-- **LLM sinh văn bản:** giữ adapter `ANSWER_MODE=llm` và prompt. Cần server Chat Completions SSE tương thích cùng `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; backend không tự tải model. BERT hiện tại không thay thế server này. Dữ kiện cấu trúc và footer nguồn vẫn do backend ghép.
-- **Provider khác:** `sentence_transformers` và `local_http` là adapter tùy chọn có kiểm thử, không dùng cho cấu hình ViLegalBERT hiện tại. Dependency model local tách ở `backend/requirements-embeddings.txt`.
-- **Quy mô:** truy xuất trong bộ nhớ giới hạn bởi `RETRIEVAL_MAX_CHUNKS`; corpus lớn cần pgvector hoặc chỉ mục chuyên dụng.
-- **Vận hành:** nhập đồng bộ, chưa có worker/OCR/crawler/đồng bộ hiệu lực. Colab phụ thuộc runtime. Flask/Vite dev server dùng cho phát triển; triển khai thật cần reverse proxy `/api`, HTTPS và không buffer SSE.
-
-Tham chiếu: [API](docs/api.md), [tài khoản](docs/accounts.md), [Colab](colab/README.md), [UAT](docs/UAT.md).
+Tài liệu: [quy trình](docs/QUY_TRINH_HE_THONG.md), [API](docs/api.md), [tài khoản](docs/accounts.md), [Colab](colab/README.md), [UAT](docs/UAT.md).

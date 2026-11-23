@@ -1,38 +1,44 @@
-# Tài khoản người dân và nhân sự hành chính công
+# Tài khoản và phân quyền
 
-| Quyền | citizen — Người dân | staff — Nhân sự hành chính công |
+| Quyền | citizen | staff |
 |---|---|---|
 | Đăng nhập, đổi mật khẩu, đăng xuất | Có | Có |
-| Tra cứu thủ tục đang bật, chat và xem nguồn | Có | Có |
-| Xem, tiếp tục, xóa hội thoại của chính mình | Có | Có |
-| Xem, tiếp tục hoặc xóa hội thoại của tài khoản khác | Không | Không |
-| Tải lên, đọc kho quản trị, sửa/xóa/lập chỉ mục tài liệu | Không | Có |
-| Tạo/sửa/xóa thủ tục, bước, hồ sơ và nguồn | Không | Có |
-| Đăng ký qua giao diện | Chỉ tạo citizen | Không tự đăng ký staff |
+| Tra cứu, chat, hội thoại của mình | Có | Có |
+| Hội thoại của tài khoản khác | Không | Không |
+| Tải tệp local active đã gắn với thủ tục công bố | Có | Có |
+| Tải tệp upload chưa được công bố | Không | Có |
+| Tải tệp nguồn archived | Không | Có |
+| Quản lý tài liệu, thủ tục, vector | Không | Có |
+| Xem, tạo, sửa, duyệt/từ chối bản nháp | Không | Có |
+| Đăng ký trên UI | Tạo citizen | Không tự cấp staff |
 
-## Tài khoản ban đầu
+## Khởi tạo
 
-Sau khi chạy migration, dùng `scripts/bootstrap_accounts.py` tạo `nguoidan` và `hanhchinh`. Mật khẩu sinh ngẫu nhiên, chỉ in khi tạo mới; không lưu bản rõ trong repository, database chỉ giữ hash. Chạy lại không reset mật khẩu hoặc đổi vai trò tài khoản có sẵn. Không có mật khẩu cố định trong code/README.
+Sau migration, chạy `scripts/bootstrap_accounts.py`: tạo `nguoidan`/`hanhchinh` nếu chưa tồn tại, in mật khẩu ngẫu nhiên một lần. Chạy lại không đổi mật khẩu/vai trò tài khoản đã có. Mật khẩu hiện tại được lưu hash trong DB, không đọc lại được từ repo.
 
-Tùy chọn `--claim-legacy` gắn hội thoại cũ chưa có chủ cho `hanhchinh`. Mặc định migration giữ user_id nullable để bảo toàn dữ liệu; hội thoại user_id=null bị ẩn cho tới khi quản trị gắn chủ. Hội thoại mới lấy user_id từ phiên đã xác thực, không nhận từ payload của client.
+Tùy chọn `--claim-legacy` gắn hội thoại cũ chưa có chủ cho staff. Đây là thao tác quản trị, không cần khi cài mới hoặc chỉ chạy lại ứng dụng.
 
-## Lưu trữ và xác thực
+## Cơ chế
 
-- `users`: username duy nhất (chuẩn hóa chữ thường), full_name, password_hash, role với check citizen/staff, is_active, failed_logins và locked_until.
-- `auth_sessions`: hash SHA-256 của token ngẫu nhiên, user_id FK, CSRF token và hạn phiên. Cookie giữ token thật, HttpOnly, SameSite=Lax; token đăng nhập không lưu localStorage.
-- `conversations.user_id`: khóa ngoại tới users, có index. API lấy/tiếp tục/xóa hội thoại kiểm tra chủ sở hữu; không tồn tại và không thuộc chủ đều trả 404.
-- Hash mật khẩu dùng scrypt của Werkzeug. Login sai nhiều lần tạm khóa tài khoản 5 phút sau 5 lần sai. Không trả password_hash hay token đăng nhập trong JSON.
-- Phiên mặc định 12 giờ. Đăng xuất thu hồi phiên trên DB. Đổi mật khẩu thu hồi mọi phiên cũ và cấp phiên mới cho request hiện tại. Tài khoản is_active=false bị từ chối ngay cả khi cookie chưa hết hạn.
-- Request POST/PUT/PATCH/DELETE đã đăng nhập phải gửi X-CSRF-Token. Login/register kiểm tra Origin khi browser gửi Origin; đăng ký không chấp nhận trường role. CSRF và cờ cookie theo hướng dẫn [Flask](https://flask.palletsprojects.com/en/stable/web-security/); hash theo [Werkzeug](https://werkzeug.palletsprojects.com/en/stable/utils/#werkzeug.security.generate_password_hash).
+- Hash mật khẩu: scrypt. Login sai 5 lần tạm khóa 5 phút.
+- Phiên: token ngẫu nhiên trong cookie HttpOnly, SameSite=Lax; DB lưu hash SHA-256. Hạn mặc định 12 giờ.
+- Token đăng nhập không lưu localStorage; CSRF token ở bộ nhớ frontend, lấy lại từ `/auth/me` sau reload.
+- Đăng xuất xóa phiên; đổi mật khẩu thu hồi các phiên cũ và tạo phiên mới cho request hiện tại. Tài khoản inactive bị từ chối.
+- Hội thoại lấy theo user_id từ phiên; không tin user_id do client gửi. Không tồn tại hoặc không thuộc chủ đều trả 404.
+- Bản nháp là dữ liệu quản trị dùng chung cho staff, ghi người tạo/duyệt, không phải hội thoại riêng.
 
-`AUTH_COOKIE_SECURE=false` dành cho HTTP loopback. Khi vận hành qua HTTPS, cấu hình true và FRONTEND_ORIGIN theo origin thực tế. Tệp nguồn local yêu cầu phiên hợp lệ; citizen chỉ tải tài liệu đang active, staff có thể tải bản lưu trữ. Nếu bật Drive sau này, quyền xem file Drive được quản lý riêng.
+`AUTH_COOKIE_SECURE=false` dành cho HTTP local; HTTPS thật cần true và FRONTEND_ORIGIN phù hợp. API kiểm tra Origin/CSRF, quyền và chủ sở hữu; ẩn nút trên UI không thay thế kiểm tra server.
 
-## API
+## API xác thực
 
-- POST `/api/auth/login`: username/password → user + csrf_token, cookie HttpOnly.
-- POST `/api/auth/register`: username/password (10–128 ký tự)/full_name → tài khoản citizen và phiên mới; không có tham số role.
-- GET `/api/auth/me`: tài khoản hiện tại + CSRF token, 401 nếu phiên không hợp lệ.
-- POST `/api/auth/logout`: thu hồi phiên, xóa cookie, 204.
-- POST `/api/auth/password`: current_password/new_password → phiên mới + CSRF token mới.
+| Method/path sau `/api` | Request/kết quả |
+|---|---|
+| POST `/auth/login` | username/password → user, csrf_token và cookie |
+| POST `/auth/register` | username/password/full_name → citizen; không nhận role |
+| GET `/auth/me` | user và csrf_token, hoặc 401 |
+| POST `/auth/logout` | Thu hồi phiên, 204 |
+| POST `/auth/password` | current_password/new_password → phiên mới |
 
-Ngoại trừ health/ready và login/register, các API cần đăng nhập. Người dân dùng GET `/api/procedures`, POST `/api/procedures/resolve`, GET `/api/documents/facets`, GET `/api/documents/{id}/file`, POST `/api/search`, `/api/chat` và API hội thoại của mình. Các endpoint quản trị còn lại kiểm tra staff trên server.
+Đăng ký/đổi mật khẩu mới dùng độ dài 10–128 ký tự. Login vẫn chấp nhận mật khẩu cũ ngắn hơn đã được quản trị đặt trong database; refactor không đổi mật khẩu người dùng.
+
+Tệp local yêu cầu phiên hợp lệ. Nếu bật Drive sau này, quyền Google được quản lý riêng; cookie của ứng dụng không cấp quyền mở file Drive. Danh sách endpoint và quyền chi tiết: [API](api.md).

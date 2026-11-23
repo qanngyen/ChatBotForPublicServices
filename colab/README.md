@@ -1,63 +1,70 @@
-# ViLegalBERT trên Google Colab
+# ViLegalBERT và API phân tích trên Colab
 
-Máy local chạy Flask, React và PostgreSQL; Colab chỉ tạo embedding bằng `ntphuc149/ViLegalBERT`. Không cần Torch/Transformers hay trọng số BERT ở local. Kiến trúc đầy đủ và cách chạy ứng dụng nằm trong [README chính](../README.md).
+Colab chạy model và các xử lý tạo đề xuất; local giữ giao diện, đọc/chia văn bản từ file, database, validation và duyệt. API gồm:
 
-## Cách dùng với notebook Hugging Face hiện có
-
-Giữ phần code Hugging Face của bạn đã tạo `model` và `tokenizer`. Mở [ViLegalBERT_Colab_API.ipynb](ViLegalBERT_Colab_API.ipynb), chép các ô nối tiếp xuống dưới phần đó **trong cùng notebook và runtime**. Không chạy notebook nối tiếp độc lập.
-
-| Ô nối tiếp | Công việc |
+| Endpoint | Công việc |
 |---|---|
-| 1 | Kiểm tra biến đã tồn tại; cài PyVi, FastAPI, uvicorn, pyngrok |
-| 2 | Dùng encoder/tokenizer đang nạp; tạo vector và fingerprint pipeline |
-| 3 | Tạo API key riêng, mở hợp đồng `/v1/info` và `/v1/embeddings` |
-| 4 | Chạy API cổng 8000, mở HTTPS bằng ngrok |
-| 5 | Kiểm tra API và in cấu hình để lưu tại máy local |
+| GET `/v1/info` | Profile model/encoder |
+| POST `/v1/embeddings` | Embedding tài liệu/câu hỏi |
+| POST `/v1/extract` | Chọn đoạn theo thủ tục/từng mục và bóc tách đề xuất có nguồn |
 
-Các ô nối tiếp không gọi `login()` hay tải lại model/tokenizer, không cài lại Torch/Transformers. Chạy lần lượt; thay runtime phải chạy lại phần model phía trên trước.
+**Cần cập nhật runtime Colab:** sửa repo local không thay đổi notebook đang chạy trên Google.
 
-Ô cuối có API key thật: tự lưu các dòng đó vào **`backend/.env.colab`**, không lưu vào `.example`, không chia sẻ output. Giữ nguyên `backend/.env` chứa database/tài khoản. Khởi động lại backend sau khi sửa cấu hình.
+## Đang có notebook HF và API cũ: chỉ thêm một ô
 
-## Hợp đồng và tính nhất quán
+1. Mở [ViLegalBERT_Colab_API.ipynb](ViLegalBERT_Colab_API.ipynb) trong repo.
+2. Tìm **Ô nối tiếp 4 — API bóc tách chạy trên Colab**, code bắt đầu bằng `# COLAB_EXTRACTION_CELL`.
+3. Chép toàn bộ ô code này xuống dưới phần API trong notebook Colab đang chạy và chạy nó. Ô dùng lại `app`, `embed_texts`, `profile`, `profile_id`, `check_key`, `model_lock` đã có. Không login lại, không tải model hay đổi API key.
+4. Chờ dòng `Colab extraction API ready: POST /v1/extract`.
+5. Giữ notebook/runtime hoạt động; quay lại UI tạo thủ tục kèm file hoặc thử bóc tách lại file đã lưu.
 
-Backend gửi `Authorization: Bearer <API_KEY>`; trình duyệt không nhận khóa này.
-
-- `GET /v1/info`: model, profile và profile ID.
-- `POST /v1/embeddings`: model, profile ID, danh sách `input`, `input_type` là `query` hoặc `document`; trả vector cùng model/profile/dimensions.
-- Pipeline: chuẩn hóa NFC/khoảng trắng → PyVi → tokenizer đang nạp → cửa sổ token → encoder → masked mean pooling → vector chuẩn hóa.
-- Profile ghi model/tokenizer revision hoặc hash trạng thái đang nạp, thông số pipeline và phiên bản thư viện. Backend kiểm tra profile SHA-256, model và kích thước, không trộn vector khác pipeline.
-- Văn bản dài được xử lý bằng nhiều cửa sổ, không chỉ cắt lấy phần đầu. API vẫn giới hạn kích thước đầu vào/batch.
-
-Định tuyến thủ tục và lọc chunk diễn ra ở local trước khi tìm vector. Nội dung chunk và câu hỏi cần embed được gửi lên Colab; database, phiên đăng nhập và mật khẩu vẫn ở local. Tệp nguồn hiện lưu local, không phụ thuộc Drive.
-
-## Kiểm tra từ local
-
-Từ gốc repo trong Git Bash:
+Kiểm tra cả embedding và API mới từ gốc repo, Git Bash:
 
 ```bash
-./.venv/Scripts/python.exe scripts/check_embeddings.py
-./.venv/Scripts/python.exe scripts/reindex_embeddings.py --all
+./.venv/Scripts/python.exe scripts/check_embeddings.py --extraction
 ```
 
-Lệnh đầu kiểm tra model/profile/vector. Lệnh reindex chỉ cần khi đã có chunk và đổi profile/model, hoặc chunk chưa có embedding; `--all` gồm cả tài liệu đã lưu trữ. URL/key đổi nhưng profile không đổi thì không cần reindex.
+Lệnh chỉ gửi văn bản kiểm tra, không tạo/sửa dữ liệu trong database. Nếu báo thiếu `/v1/extract`, ô mới chưa được chạy trên đúng app/runtime Colab.
+
+Nếu biến app/model không còn vì runtime đã reset, cần chạy phần HF và các ô trước đó trước. Nếu code hiện có đã bị sửa tên biến, dùng đúng sáu ô trong file repo thay vì chỉ ô bổ sung.
+
+## Khởi động từ phần model HF đang nạp
+
+Notebook trong repo gồm **6 ô nối tiếp** đặt trong cùng notebook/runtime phía dưới code tạo model/tokenizer:
+
+| Ô | Công việc |
+|---|---|
+| 1 | Kiểm tra model/tokenizer, cài thư viện API bổ sung |
+| 2 | Hàm encode từ encoder đang nạp và profile |
+| 3 | FastAPI, API key, info và embeddings |
+| 4 | Đăng ký API extract; chọn đoạn và hậu xử lý đều ở Colab |
+| 5 | Uvicorn cổng 8000, ngrok HTTPS |
+| 6 | Kiểm tra embedding và in cấu hình local |
+
+Ô model không gọi lại HF hoặc thay tokenizer. Ô extract được nhúng từ `colab/procedure_extraction.py`; file Python này cũng dùng cho server độc lập và kiểm thử. Không cần upload file Python riêng nếu chép ô đã nhúng.
+
+Lưu cấu hình ô cuối vào **backend/.env.colab**, không phải .example; restart backend nếu URL/key/profile đổi. Chạy lại ô 3 có thể đổi API key. Ngrok không tự nạp model, cập nhật endpoint hay giữ Colab chạy liên tục.
+
+## Hợp đồng extract
+
+Header dùng cùng `Authorization: Bearer <API_KEY>` như embedding. Request chứa:
+
+- contract=`procedure-extraction-v1`, model và profile_id đúng runtime;
+- procedure.name/aliases, document_id;
+- chunks có id/position/content/section và embedding tùy chọn. Chỉ tái sử dụng vector của đúng profile; Colab kiểm tra kích thước/hữu hạn và chuẩn hóa.
+
+Colab tạo vector cho tên thủ tục và sáu nhóm trường, chọn đoạn bằng cosine và thêm lân cận, sau đó tách các dòng rõ cấu trúc. Trả selected_chunk_ids, steps, requirements, details, groups và warnings cùng contract/model/profile. Local chỉ kiểm tra ID/quote/contract rồi ghép dữ liệu cũ và lưu nháp.
+
+Không có LLM mới hoặc đầu bóc tách được fine-tune trong thay đổi này. ViLegalBERT hiện là encoder; cấu trúc nguồn không rõ có thể khiến một số trường trống. Người dùng cần đối chiếu và duyệt, không được coi đề xuất là dữ kiện đã xác minh.
 
 ## Lỗi thường gặp
 
-| Lỗi | Cách xử lý |
+| Lỗi | Xử lý |
 |---|---|
-| Không có `model`/`tokenizer` | Chạy các ô Hugging Face phía trên trong cùng runtime |
-| Thiếu commit metadata | Ô 2 tính hash trọng số/tokenizer đang nạp; dùng bản notebook trong repo |
-| Ngrok yêu cầu token | Lấy authtoken từ dashboard ngrok, không dùng HF token |
-| `ERR_NGROK_15013` | Tạo dev domain tại https://dashboard.ngrok.com/domains rồi chạy lại ô 4 |
-| `Authtoken already set` | Enter để dùng token đã lưu; notebook xử lý trường hợp này |
-| HTTP 401/403 từ API embedding | Kiểm tra API key ở `.env.colab` và runtime hiện tại |
-| Profile không khớp | Lấy cấu hình ô cuối đúng runtime, restart backend, reindex nếu profile đổi |
-| Timeout/mất kết nối | Kiểm tra Colab còn chạy và URL ngrok còn đúng |
+| Local báo chưa có `/v1/extract` | Chép/chạy ô 4 mới trong đúng runtime chứa app |
+| API key bị từ chối | Đồng bộ khóa runtime vào .env.colab và restart BE |
+| Profile không khớp | Đồng bộ cấu hình, reindex nếu pipeline/model đổi |
+| Ngrok cần token/domain | Dùng đúng authtoken và dev domain trong dashboard ngrok |
+| Timeout | Kiểm tra runtime/URL; file đã lưu vẫn có thể bóc tách lại từ thủ tục |
 
-Colab là runtime theo phiên, không bảo đảm endpoint hoạt động liên tục. Giữ notebook/API chạy trong lúc UAT.
-
-## Server độc lập — tùy chọn
-
-`embedding_server.py` được giữ để chạy server riêng và kiểm thử hợp đồng. Đây là phương án thay thế, không cần dùng nếu đã chạy notebook nối tiếp. `requirements.txt` trong thư mục này chỉ dành cho runtime model.
-
-Server độc lập tạo encoder mới qua `ViLegalBertEncoder(...)`, có cấu hình model/tokenizer/revision riêng, rồi `create_app(encoder, api_key)` và chạy bằng uvicorn. Nó có thể tạo profile khác notebook đang dùng; phải đồng bộ cấu hình local và reindex khi chuyển phương án. Không trộn hai profile trong một kho đang tra cứu.
+Server độc lập: upload `embedding_server.py`, `procedure_extraction.py`, `requirements.txt` cùng thư mục trên runtime. `create_app(encoder, key)` đăng ký cả ba endpoint. Model/tokenizer của cách chạy độc lập có thể tạo profile khác notebook hiện có; kiểm tra/reindex khi chuyển cách chạy.

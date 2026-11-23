@@ -1,50 +1,63 @@
-# UAT — tài liệu local, PostgreSQL và ViLegalBERT trên Colab
+# Kiểm thử UAT theo chức năng hiện có
 
-Mở http://127.0.0.1:5173. Chuẩn bị tài liệu thật và thông tin thủ tục để đối chiếu; dữ liệu trong test/eval không phải quy định hành chính.
+Đây là checklist phần mềm, không xác nhận chất lượng pháp lý. Chuẩn bị tài liệu thật và thông tin tham chiếu để tự đối chiếu. Cách chạy: [README](../README.md).
 
 ## Chuẩn bị
 
-- Backend/frontend/PostgreSQL đang chạy theo [README](../README.md).
-- `backend/.env` có `LOCAL_DOCUMENTS_ENABLED=true`, `GOOGLE_DRIVE_FOLDER_ID=`. Không cần link Drive hoặc đăng nhập Google.
-- Colab đang chạy model và API. Cấu hình riêng lưu trong `backend/.env.colab`; không ghi khóa thật vào file mẫu.
-- Sau khi đổi cấu hình, restart backend. URL/key đổi mà profile giữ nguyên không cần reindex; thay profile cần tạo lại vector.
-- Kiểm tra Colab trên UI hoặc chạy `./.venv/Scripts/python.exe scripts/check_embeddings.py` trong Git Bash.
+- Backend, frontend, database đã migration và Colab đang chạy.
+- `LOCAL_DOCUMENTS_ENABLED=true`, `GOOGLE_DRIVE_FOLDER_ID=`. Không cần Drive.
+- `.env.colab` có endpoint/key/profile hiện tại. Restart backend sau khi sửa file.
+- Đăng nhập staff, bấm Kiểm tra Colab. Model phải trả profile/dimensions đúng; nhãn cấu hình trên UI không tự chứng minh kết nối đang hoạt động.
 
-## Nhân sự hành chính công
+## A. Upload và tạo nháp
 
-1. Đăng nhập `hanhchinh` bằng mật khẩu hiện có trong database.
-2. Vào Kho tài liệu, kiểm tra Colab, tải PDF có văn bản/DOCX/TXT/MD UTF-8 hoặc dán nội dung. Khai báo địa bàn, hiệu lực, cơ quan nếu có.
-3. Bấm Nhập và lập chỉ mục. Theo dõi terminal: trích xuất → chia đoạn → từng batch embedding → lưu local → database. Lỗi Colab không được tạo tài liệu/chunk dở dang.
-4. Xem nội dung chunk, đối chiếu bản gốc. Mở tài liệu nguồn để kiểm tra file đã lưu.
-5. Tạo thủ tục: mã/tên/aliases, tài liệu và phạm vi chunk. Nhập bước, giấy tờ, số lượng/hình thức/điều kiện, cơ quan/thời hạn/lệ phí/kết quả đúng theo nguồn.
-6. Mỗi dữ kiện chọn tài liệu nguồn đã gắn với thủ tục; không tự điền thông tin nguồn không có. Lưu và xác nhận thủ tục xuất hiện trong danh mục.
+1. Citizen đăng nhập vào Chat, không thấy Quản lý thủ tục. Staff đăng nhập vào Chat và có đúng một mục Quản lý thủ tục, không có Kho tài liệu riêng.
+2. Vào Quản lý thủ tục, tạo mới với mã/tên/aliases và file. Bỏ file phải bị chặn trên UI và API, không tạo thủ tục rỗng.
+3. Upload và theo dõi terminal: trích xuất, chia đoạn, batch embedding, lưu file và gọi `/v1/extract` trên Colab. Cần chạy ô mới trong notebook trước; runtime cũ không tự cập nhật.
+4. UI chuyển sang nháp với dữ liệu điền sẵn từ Colab. BERT chọn đoạn, hậu xử lý cấu trúc ở Colab điền các trường nhận diện được; không có parser local. Thủ tục mới chưa xuất hiện trong danh mục citizen.
+5. Mở nhóm trích đoạn, đối chiếu trang/mục/nội dung và các bước/giấy tờ đề xuất. Kiểm tra phạm vi có lẫn thủ tục khác hoặc thiếu đoạn hay không.
+6. Trong cùng màn hình của thủ tục, xem file nguồn, upload bổ sung hoặc bóc tách lại từ tài liệu đã lưu.
+7. Thử Colab cũ chưa có API mới: trả 202 kèm lỗi, file vẫn gắn với thủ tục chưa công bố và có thể thử lại. Không được âm thầm chạy parser local.
 
-## Người dân
+## B. Sửa và duyệt
 
-Dùng cửa sổ ẩn danh hoặc trình duyệt khác để đăng nhập `nguoidan`.
-
-| Tình huống | Kết quả cần đạt |
+| Thao tác | Kết quả cần đạt |
 |---|---|
-| Hỏi tên/mã/aliases của thủ tục | Xác định thủ tục trước, chỉ truy xuất chunk đã gắn |
-| Hỏi tiếp “Hồ sơ cần chuẩn bị gồm những gì?” | Dùng thủ tục vừa xác định từ lịch sử server |
-| Nêu tên thủ tục khác | Chuyển sang thủ tục mới |
-| Thủ tục chưa có hoặc nhiều thủ tục cùng khớp | Hỏi lại/đưa lựa chọn, không tìm vector toàn kho để đoán |
-| Nguồn địa phương nhưng chưa chọn địa bàn | Hỏi địa bàn trước khi trả nội dung áp dụng |
-| Hỏi bước/hồ sơ/cơ quan/thời hạn/lệ phí | Đúng dữ kiện có nguồn; thiếu thì nói rõ |
-| Mở trích dẫn | File local đúng tài liệu; mã nguồn khớp câu trả lời |
-| Tải lại trang/mở hội thoại | Giữ nội dung, nguồn, thủ tục và trạng thái |
-| Gọi API quản trị bằng tài khoản người dân | Trả 403 |
-| Mở/sửa/xóa hội thoại của tài khoản khác | Bị từ chối |
+| Lưu sửa nháp rồi tải lại | Các chỉnh sửa đã lưu còn, trạng thái pending |
+| Hỏi chatbot trước khi duyệt nguồn mới | Không tự dùng nguồn/fact chỉ có trong nháp |
+| Để is_required chưa xác định rồi duyệt | Bị chặn; có thể lưu nháp để làm sau |
+| Sửa thông tin và duyệt | Dữ kiện/phạm vi nguồn mới xuất hiện trong thủ tục |
+| Từ chối bản nháp | Giữ nguyên thủ tục, nháp không còn trong danh sách pending |
+| Duyệt lại nháp đã xử lý | HTTP 409 |
+| Sửa thủ tục sau lúc tạo nháp rồi duyệt nháp cũ | HTTP 409, không ghi đè thay đổi mới |
+| Dùng chunk của tài liệu khác làm nguồn khi áp dụng | Validation từ chối |
 
-## Cập nhật và lỗi
+Biên tập trực tiếp thủ tục vẫn là chức năng staff hợp lệ; nó không đi qua bản nháp. Khi kiểm tra cách ly nháp, dùng một thủ tục chưa gắn tài liệu đó hoặc so sánh đúng các dữ kiện mới.
 
-- Lưu trữ tài liệu: tra cứu mới loại nguồn đó; hội thoại cũ giữ snapshot. Citizen không tải được nguồn đã lưu trữ.
-- Ngày ngoài hiệu lực/địa bàn khác: loại trước truy xuất.
-- Colab mất kết nối: lỗi rõ, không đổi model hoặc dùng vector khác profile âm thầm.
-- Reindex lỗi: vector cũ của tài liệu được giữ; thử lại sau khi Colab hoạt động.
-- Đổi profile: yêu cầu reindex trước semantic search.
-- Đăng xuất: phiên cũ không gọi được API. Đổi mật khẩu: thu hồi phiên cũ.
-- File local thiếu: không dùng làm căn cứ trả lời; khôi phục từ backup cả DB và `data/raw/`.
+## C. Tra cứu bằng tài khoản citizen
+
+Dùng trình duyệt khác hoặc cửa sổ ẩn danh.
+
+| Tình huống | Kết quả |
+|---|---|
+| Hỏi mã/tên/aliases | Xác định đúng catalog trước, chỉ tìm chunk thuộc thủ tục |
+| Hỏi chung về hồ sơ sau một câu đã nhận diện | Dùng thủ tục từ lịch sử server nếu phù hợp |
+| Hỏi thủ tục mới có tên rõ | Chuyển ngữ cảnh |
+| Không nhận diện hoặc mơ hồ | Hỏi lại/đưa lựa chọn, chưa tìm vector toàn kho |
+| Thiếu nguồn/địa bàn | Báo thiếu hoặc yêu cầu làm rõ |
+| Mở trích dẫn | Đúng tệp local đã công bố, cần đăng nhập; file chờ duyệt bị chặn với citizen |
+| Tải lại hội thoại | Giữ nội dung, thủ tục, snapshot nguồn, trạng thái |
+| Mở nháp hoặc API quản trị | HTTP 403 |
+| Mở/tiếp tục/xóa hội thoại tài khoản khác | Bị từ chối |
+
+## D. Cập nhật và sự cố
+
+- Lưu trữ nguồn: không dùng trong tra cứu mới; citizen không tải bản archived. Snapshot hội thoại cũ vẫn giữ thông tin cũ.
+- Ngày/địa bàn không hợp lệ: nguồn bị loại trước truy xuất.
+- Đổi URL/key cùng profile: sửa cấu hình và restart. Đổi profile: reindex trước semantic search.
+- Reindex lỗi: giữ vector cũ của tài liệu. Ngắt Colab không được âm thầm đổi model.
+- File local mất: không dùng làm nguồn; khôi phục cả DB và `data/raw/` từ backup.
+- Đăng xuất/đổi mật khẩu: kiểm tra thu hồi phiên.
 
 ## Công cụ kiểm tra
 
@@ -52,8 +65,10 @@ Từ gốc repo, Git Bash:
 
 ```bash
 ./.venv/Scripts/python.exe -m pytest backend/tests -q
+./.venv/Scripts/python.exe evals/run_eval.py
 ./.venv/Scripts/python.exe scripts/smoke_postgres.py
+# Chỉ khi Colab và ứng dụng đang chạy:
 ./.venv/Scripts/python.exe scripts/smoke_colab_rag.py --base-url http://127.0.0.1:5173
 ```
 
-Hai smoke test dùng dữ liệu kỹ thuật tạm và dọn dữ liệu thử; lệnh cuối cần Colab thật. BERT tạo embedding, câu trả lời hiện được ghép/trích từ dữ liệu nguồn. Ghi nhận lỗi UAT cùng câu hỏi, thủ tục mong đợi, bộ lọc, tài liệu/chunk và nội dung sai; không đưa khóa hoặc mật khẩu vào báo cáo.
+Smoke test dùng dữ liệu mô phỏng và dọn bản ghi/tệp thử. Ghi lỗi UAT cùng câu hỏi, thủ tục, bộ lọc, đoạn nguồn và kết quả sai; không đưa khóa/mật khẩu vào báo cáo.

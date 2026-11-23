@@ -3,14 +3,13 @@ import re
 from flask import abort
 from sqlalchemy import or_, select
 
-from ai.text import normalize
+from ai.text import normalize, PROCEDURE_STOP_WORDS as GENERIC
 from extensions import db
 from models.document import Document
 from models.procedure import Procedure, ProcedureChunk, ProcedureDocument, ProcedureRequirement, ProcedureStep
 from schemas.drive import drive_reference
 
 FIELDS = ("code", "name", "aliases", "description", "jurisdiction", "status", "processing_agency", "receiving_agency", "processing_time", "fee", "submission_methods", "result_description", "details_source_document_id")
-GENERIC = set("toi muon can biet ve thu tuc ho so chuan bi giay to nhung gi va cac buoc thuc hien nhu the nao huong dan de duoc cho xin lam dang ky cap doi".split())
 FOLLOWUP_WORDS = GENERIC | set("thanh phan bao gom can nhung gi vay con nay do no thi la phai nop ban chinh sao so luong may o dau noi co quan tiep nhan giai quyet thoi han gian bao lau le phi mat bao nhieu tien ket qua cach hinh thuc truc tuyen truc tiep nhan ai mot bo cua trinh tu ra cong chung sung".split())
 
 
@@ -48,6 +47,8 @@ def serialize(procedure):
 
 
 def save(payload, procedure=None):
+    if payload.status == 'active' and not payload.documents:
+        raise ValueError('Cần tài liệu nguồn đã chọn để công bố thủ tục.')
     duplicate = db.session.scalar(select(Procedure).where(Procedure.code == payload.code))
     if duplicate and (procedure is None or duplicate.id != procedure.id):
         abort(409, description="Mã thủ tục đã tồn tại")

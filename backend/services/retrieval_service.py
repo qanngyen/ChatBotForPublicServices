@@ -1,7 +1,6 @@
 """BM25 retrieval with optional semantic search, date/location filters and RRF."""
 import math
 import re
-import unicodedata
 from collections import Counter
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,6 +8,7 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 
 from ai import embeddings, vectorstore
+from ai.text import normalize
 from repositories.chunk_repository import eligible_chunks
 from schemas.retrieval import RetrievedChunk
 from services.reranking_service import fuse
@@ -18,9 +18,7 @@ STOP = set("toi ban minh can nhung gi la va cua cho o duoc co khong nao hay vui 
 
 
 def tokens(text):
-    normalized = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
-    normalized = "".join(char for char in normalized if unicodedata.category(char) != "Mn")
-    return [word for word in re.findall(r"\w+", normalized) if word not in STOP]
+    return [word for word in re.findall(r"\w+", normalize(text)) if word not in STOP]
 
 
 def bm25(query, chunks):

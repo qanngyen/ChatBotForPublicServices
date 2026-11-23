@@ -54,10 +54,11 @@ def run(config):
         assert response.status_code == 201, 'Ingestion failed'
         document_id = response.json['document']['id']
         source_url = response.json['document']['file_url']
-        assert citizen_client.get(source_url).status_code == 200, 'Local source download failed'
+        assert citizen_client.get(source_url).status_code == 403, 'Unpublished source was exposed'
         response = client.post('/api/procedures', json={'code':token, 'name':token, 'documents':[{'document_id':document_id}], 'steps':[{'step_number':1, 'name':'Bước mô phỏng', 'source_document_id':document_id}], 'requirements':[{'name':'Giấy tờ mô phỏng', 'source_document_id':document_id}]})
         assert response.status_code == 201, 'Procedure creation failed'
         procedure_id = response.json['procedure']['id']
+        assert citizen_client.get(source_url).status_code == 200, 'Local source download failed'
         response = client.post('/api/search', json={'message': token})
         assert any(source['document_id'] == document_id for source in response.json['sources']), 'Retrieval failed'
         response = client.post('/api/chat', json={'message': token})

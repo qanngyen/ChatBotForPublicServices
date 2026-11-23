@@ -69,3 +69,19 @@ class ProcedureInput(InputModel):
             raise ValueError("Thông tin cơ quan, thời hạn, lệ phí cần tài liệu nguồn")
         self.jurisdiction = self.jurisdiction or None
         return self
+
+
+class ProposedRequirement(RequirementInput):
+    is_required: bool | None = None
+
+
+class ProcedureProposal(ProcedureInput):
+    requirements: list[ProposedRequirement] = Field(default_factory=list, max_length=100)
+
+
+class ProcedureRegistration(InputModel):
+    code: str = Field(min_length=1, max_length=100)
+    name: Name
+    aliases: list[Name] = Field(default_factory=list, max_length=50)
+    description: str | None = Field(default=None, max_length=5000)
+    jurisdiction: str | None = Field(default=None, max_length=200)

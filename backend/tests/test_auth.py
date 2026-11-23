@@ -116,8 +116,10 @@ def test_repeated_wrong_password_temporarily_locks_login(app):
 
 
 def test_citizen_catalog_only_contains_active_procedures(app, client):
-    assert client.post('/api/procedures', json={'code':'ACTIVE','name':'Active'}).status_code == 201
-    assert client.post('/api/procedures', json={'code':'ARCHIVED','name':'Archived','status':'archived'}).status_code == 201
+    from models.procedure import Procedure
+    with app.app_context():
+        db.session.add_all([Procedure(code='ACTIVE', name='Active'), Procedure(code='ARCHIVED', name='Archived', status='archived')])
+        db.session.commit()
     public_client = citizen(app)
     result = public_client.get('/api/procedures').json
     assert result['total'] == 1 and result['procedures'][0]['code'] == 'ACTIVE'

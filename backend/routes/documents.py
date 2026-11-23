@@ -1,18 +1,19 @@
 import json
 
-from flask import Blueprint, abort, jsonify, request, current_app, send_file
+from flask import Blueprint, abort, jsonify, request, current_app, send_file, g
 from sqlalchemy import func, select
 
 from extensions import db
 from ingestion.document_loader import load_upload
 from models.chunk import Chunk
 from models.document import Document
-from models.procedure import Procedure
+from models.procedure import Procedure, ProcedureDocument
 from repositories import document_repository
 from schemas.document import DocumentMetadata, DocumentStatus, TextDocument
 from schemas.chat import ChatRequest
 from services import ingestion_service, retrieval_service, procedure_service
 from services.auth_service import require_staff
+from routes.pagination import pagination
 
 documents_bp = Blueprint("documents", __name__)
 
@@ -35,17 +36,6 @@ def require_document(document_id):
     if document is None:
         abort(404, description="Không tìm thấy tài liệu")
     return document
-
-
-def pagination():
-    try:
-        limit = int(request.args.get("limit", 50))
-        offset = int(request.args.get("offset", 0))
-    except ValueError:
-        abort(400, description="Phân trang không hợp lệ")
-    if not 1 <= limit <= 100 or offset < 0:
-        abort(400, description="Phân trang không hợp lệ")
-    return limit, offset
 
 
 @documents_bp.get("/documents")
@@ -86,8 +76,11 @@ def storage():
 @documents_bp.get('/documents/<document_id>/file')
 def download_source(document_id):
     document = require_document(document_id)
-    if document.status != 'active':
-        require_staff()
+    if g.user.role != 'staff':
+        published = db.session.scalar(select(ProcedureDocument.procedure_id).join(Procedure).where(
+            ProcedureDocument.document_id == document.id, Procedure.status == 'active').limit(1))
+        if document.status != 'active' or not published:
+            require_staff()
     if not document.local_path.is_file():
         abort(404, description='Không tìm thấy tệp nguồn local')
     return send_file(document.local_path, as_attachment=True, download_name=document.filename or 'document.txt')

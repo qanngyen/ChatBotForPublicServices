@@ -3,7 +3,7 @@ export interface Source {
   citation: number; source_url: string | null; page_number: number | null;
   section: string | null; jurisdiction: string | null;
   effective_from: string | null; effective_until: string | null;
-  google_file_url?: string; evidence_type?: string;
+  google_file_url?: string | null; evidence_type?: string;
 }
 export interface Message {
   id: number; role: 'user' | 'assistant'; content: string;
