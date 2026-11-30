@@ -1,0 +1,50 @@
+{
+  "source": "1017 Quydinh-kemtheo.signed.pdf",
+  "pages": 84,
+  "elements": 836,
+  "article_count": 46,
+  "candidate_regions": 58,
+  "candidate_roots": 46,
+  "element_types": {
+    "paragraph": 1,
+    "chapter": 5,
+    "article": 46,
+    "clause": 237,
+    "point": 400,
+    "subpoint": 147
+  },
+  "structure_warnings": [
+    {
+      "element_id": "12690b6d-fb3a-5186-9e17-6cb75b09d25b",
+      "reason": "clause_number_gap_or_restart"
+    }
+  ],
+  "evaluation_scope": "3,4,7,11,45",
+  "llm_evaluated": true,
+  "manual_review": "Pending; automated counts are not a correctness claim.",
+  "results": [
+    {
+      "region_id": "2",
+      "articles": [
+        "3"
+      ],
+      "pages": [
+        1,
+        2,
+        3
+      ],
+      "error_type": "LLMServiceError",
+      "message": "Dịch vụ LLM đang quá tải hoặc tạm thời không khả dụng. Vui lòng thử lại sau; dữ liệu nguồn vẫn được giữ nguyên.",
+      "extraction": {
+        "classification": "unresolved",
+        "procedures": []
+      }
+    }
+  ],
+  "extracted_names": [],
+  "extracted_unique_names": 0,
+  "unresolved_regions": [
+    "2"
+  ],
+  "evaluation_completed": false
+}

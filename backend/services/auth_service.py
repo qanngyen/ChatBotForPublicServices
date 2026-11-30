@@ -42,7 +42,7 @@ def load_auth():
     if not token or len(token) > 128:
         return
     session = db.session.get(AuthSession, token_digest(token))
-    if session and aware(session.expires_at) > now() and session.user.is_active:
+    if session and (session.expires_at is None or aware(session.expires_at) > now()) and session.user.is_active:
         g.user = session.user
         g.auth_session = session
 
@@ -75,12 +75,28 @@ def guard_request():
 
 def issue_session(user, response):
     token = secrets.token_urlsafe(32)
-    record = AuthSession(token_hash=token_digest(token), user_id=user.id, csrf_token=secrets.token_hex(32), expires_at=now() + timedelta(hours=current_app.config['AUTH_SESSION_HOURS']))
+    hours = current_app.config['AUTH_SESSION_HOURS']
+    record = AuthSession(token_hash=token_digest(token), user_id=user.id, csrf_token=secrets.token_hex(32), expires_at=now() + timedelta(hours=hours) if hours > 0 else None)
     old = request.cookies.get(current_app.config['AUTH_COOKIE_NAME'])
     if old:
         db.session.execute(delete(AuthSession).where(AuthSession.token_hash == token_digest(old)))
     db.session.execute(delete(AuthSession).where(AuthSession.expires_at <= now()))
     db.session.add(record)
     db.session.commit()
-    response.set_cookie(current_app.config['AUTH_COOKIE_NAME'], token, max_age=current_app.config['AUTH_SESSION_HOURS'] * 3600, httponly=True, secure=current_app.config['AUTH_COOKIE_SECURE'], samesite='Lax', path='/')
+    set_session_cookie(response, token, hours * 3600 if hours > 0 else 34560000)
     return record.csrf_token
+
+
+def set_session_cookie(response, token, max_age):
+    response.set_cookie(current_app.config['AUTH_COOKIE_NAME'], token, max_age=max_age, httponly=True,
+        secure=current_app.config['AUTH_COOKIE_SECURE'], samesite='Lax', path='/')
+
+
+def renew_permanent_cookie(response):
+    session = getattr(g, 'auth_session', None)
+    # Do not restore a cookie explicitly revoked or replaced by this response.
+    if session and session.expires_at is None and not response.headers.getlist('Set-Cookie'):
+        token = request.cookies.get(current_app.config['AUTH_COOKIE_NAME'])
+        if token:
+            set_session_cookie(response, token, 34560000)
+    return response

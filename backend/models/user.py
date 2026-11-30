@@ -26,5 +26,5 @@ class AuthSession(db.Model):
     token_hash = db.Column(db.String(64), primary_key=True)
     user_id = db.Column(db.String(36), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
     csrf_token = db.Column(db.String(64), nullable=False)
-    expires_at = db.Column(db.DateTime(timezone=True), nullable=False, index=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=True, index=True)
     user = db.relationship('User')

@@ -14,7 +14,7 @@ function expired(status: number, path: string) {
   if (status === 401 && !['/auth/login', '/auth/register', '/auth/me'].includes(path)) window.dispatchEvent(new Event('auth-expired'));
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch('/api' + path, { ...init, credentials: 'same-origin', headers: authHeaders(init) });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -22,6 +22,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     expired(response.status, path);
     throw new ApiError(body.message || validation || body.error || `HTTP ${response.status}`, response.status);
   }
+  return response;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
@@ -55,15 +60,10 @@ export async function consumeSSE(stream: ReadableStream<Uint8Array>, onEvent: (e
 }
 
 export async function sendChat(payload: object, onEvent: (event: ChatEvent) => void, signal: AbortSignal) {
-  const response = await fetch('/api/chat', {
-    method: 'POST', headers: authHeaders({ method: 'POST', headers: { 'Content-Type': 'application/json' } }),
-    body: JSON.stringify(payload), signal, credentials: 'same-origin',
+  const response = await request('/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload), signal,
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    expired(response.status, '/chat');
-    throw new ApiError(body.message || body.error || `HTTP ${response.status}`, response.status);
-  }
   if (!response.body) throw new Error('Trình duyệt không hỗ trợ streaming.');
   await consumeSSE(response.body, onEvent);
 }

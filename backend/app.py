@@ -1,103 +1,91 @@
-"""Điểm khởi động của backend: tạo app Flask và đăng ký các route (blueprint)."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
 from flask import Flask, jsonify
-import logging
+from flask_cors import CORS
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
-from config import Config
-from extensions import cors, db, migrate
+from extensions import db
+from models.user import AuthSession, User
+from routes.auth import auth_bp
+from routes.knowledge import bp as knowledge_bp
+from routes.manage import bp as manage_bp
+from services.auth_service import guard_request, hash_password, renew_permanent_cookie
 
 
-def create_app(config_object=Config):
+def create_app(config=None):
+    load_dotenv(Path(__file__).with_name(".env"))
     app = Flask(__name__)
-    app.logger.setLevel(logging.INFO)
-    app.config.from_object(config_object)
-    if app.config["ANSWER_MODE"] not in {"extractive", "llm"}:
-        raise ValueError("ANSWER_MODE phải là extractive hoặc llm")
-    if app.config["EMBEDDING_PROVIDER"] not in {"disabled", "sentence_transformers", "local_http", "colab_http"}:
-        raise ValueError("EMBEDDING_PROVIDER không hợp lệ")
-    if not 1 <= app.config['EMBEDDING_BATCH_SIZE'] <= 32 or app.config['EMBEDDING_TIMEOUT_SECONDS'] <= 0:
-        raise ValueError('Embedding batch size phải từ 1–32 và timeout phải dương')
-    if app.config['EMBEDDING_PROVIDER'] in {'sentence_transformers', 'local_http'} and 'vilegalbert' in app.config['EMBEDDING_MODEL'].lower():
-        raise ValueError('ViLegalBERT chạy trên Colab: dùng EMBEDDING_PROVIDER=colab_http')
-    if not 1 <= app.config["RETRIEVAL_TOP_K"] <= 20:
-        raise ValueError("RETRIEVAL_TOP_K phải từ 1 đến 20")
+    frontend_origins = {
+        os.getenv("FRONTEND_ORIGIN", "http://localhost:5173"),
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    }
+    app.config.from_mapping(
+        SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///auth.sqlite3"),
+        AUTH_COOKIE_NAME="cps_backend_session",
+        AUTH_COOKIE_SECURE=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
+        AUTH_SESSION_HOURS=int(os.getenv("AUTH_SESSION_HOURS", "0")),
+        AUTH_ALLOWED_ORIGINS=frontend_origins,
+        PASSWORD_HASH_METHOD="scrypt",
+        MAX_CONTENT_LENGTH=20 * 1024 * 1024,
+        COLAB_URL=os.getenv("COLAB_URL", ""),
+        COLAB_API_KEY=os.getenv("COLAB_API_KEY", ""),
+    )
+    if config is not None:
+        app.config.update(config)
 
     db.init_app(app)
-    migrate.init_app(app, db)
-    cors.init_app(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
-    from services.auth_service import guard_request, hash_password
     with app.app_context():
-        app.extensions['dummy_password_hash'] = hash_password('not-an-account-password')
+        db.create_all()
+        app.extensions["dummy_password_hash"] = hash_password("not-an-account-password")
+
+    CORS(app, resources={r"/api/*": {"origins": list(app.config["AUTH_ALLOWED_ORIGINS"])}},
+         supports_credentials=True)
     app.before_request(guard_request)
-
-    from routes.chat import chat_bp
-    from routes.conversations import conversations_bp
-    from routes.documents import documents_bp
-    from routes.procedures import procedures_bp
-    from routes.auth import auth_bp
-    from routes.embeddings import embeddings_bp
-    from routes.procedure_drafts import drafts_bp
-
-    app.register_blueprint(chat_bp, url_prefix="/api")
-    app.register_blueprint(conversations_bp, url_prefix="/api")
-    app.register_blueprint(documents_bp, url_prefix="/api")
-    app.register_blueprint(procedures_bp, url_prefix="/api")
+    app.after_request(renew_permanent_cookie)
     app.register_blueprint(auth_bp, url_prefix="/api")
-    app.register_blueprint(embeddings_bp, url_prefix='/api')
-    app.register_blueprint(drafts_bp, url_prefix='/api')
-
-    import models.conversation  # noqa: F401 - đăng ký metadata migration
-    import models.document  # noqa: F401
-    import models.chunk  # noqa: F401
-    import models.procedure  # noqa: F401
-    import models.user  # noqa: F401
-    import models.procedure_draft  # noqa: F401
-    import models.procedure_upload  # noqa: F401
+    app.register_blueprint(knowledge_bp, url_prefix="/api")
+    app.register_blueprint(manage_bp, url_prefix="/api")
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "answer_mode": app.config["ANSWER_MODE"], "embedding_provider": app.config["EMBEDDING_PROVIDER"], "llm_configured": bool(app.config["LLM_MODEL"])}
-
-    @app.errorhandler(ValidationError)
-    def validation_error(error):
-        return jsonify(error="invalid_request", details=error.errors(include_url=False, include_context=False, include_input=False)), 400
-
-    @app.errorhandler(ValueError)
-    def value_error(error):
-        db.session.rollback()
-        return jsonify(error="invalid_request", message=str(error)), 400
-
-    from ai.embedding_contract import EmbeddingServiceError
-
-    @app.errorhandler(EmbeddingServiceError)
-    def embedding_error(error):
-        db.session.rollback()
-        return jsonify(error='embedding_service_error', message=str(error)), error.status_code
-
-    @app.errorhandler(HTTPException)
-    def http_error(error):
-        return jsonify(error=error.name, message=error.description), error.code
-
-    @app.errorhandler(Exception)
-    def server_error(error):
-        db.session.rollback()
-        app.logger.exception("Request failed")
-        return jsonify(error="server_error", message="Không thể xử lý yêu cầu. Kiểm tra log backend."), 500
+        return {
+            "status": "ok",
+            "answer_mode": "llm",
+            "embedding_provider": "colab_http",
+            "llm_configured": bool(app.config["COLAB_URL"] and app.config["COLAB_API_KEY"]),
+        }
 
     @app.get("/api/ready")
     def ready():
-        from sqlalchemy import text
         try:
-            for table in ("documents", "chunks", "conversations", "messages", "procedures", "procedure_steps", "procedure_requirements", "procedure_chunks", "users", "auth_sessions", "procedure_drafts", "procedure_uploads"):
-                db.session.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
+            db.session.execute(select(User.id).limit(1))
+            db.session.execute(select(AuthSession.token_hash).limit(1))
         except SQLAlchemyError:
             db.session.rollback()
             return jsonify(status="unavailable", database="unavailable_or_unmigrated"), 503
         return jsonify(status="ok", database="connected")
 
+    @app.errorhandler(ValidationError)
+    def validation_error(error):
+        return jsonify(
+            error="invalid_request",
+            details=error.errors(include_url=False, include_context=False, include_input=False),
+        ), 400
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        return jsonify(error=error.name, message=error.description), error.code
+
+    @app.errorhandler(500)
+    def server_error(_error):
+        db.session.rollback()
+        return jsonify(error="server_error", message="Không thể xử lý yêu cầu. Kiểm tra log backend."), 500
+
     return app
-
-
-# Flask CLI tự gọi create_app(), không tạo kết nối DB khi import module.
