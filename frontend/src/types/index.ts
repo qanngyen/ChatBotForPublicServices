@@ -5,21 +5,35 @@ export interface Source {
   effective_from: string | null; effective_until: string | null;
   google_file_url?: string | null; evidence_type?: string;
 }
+export interface ProcedureCandidate { id: string; name: string; case: string }
+export interface ChatIntent {
+  procedure_id: string | null;
+  procedure_name: string | null;
+  fields: string[];
+  details: string;
+  as_of: string | null;
+  jurisdiction: string | null;
+  candidates?: ProcedureCandidate[];
+}
+export interface AnswerData {
+  procedure?: ProcedureSummary;
+  pending_intent?: ChatIntent;
+  confirmed_intent?: ChatIntent;
+}
 export interface Message {
   id: number; role: 'user' | 'assistant'; content: string;
   sources: Source[]; status: string;
   procedure_id?: string | null;
-  answer_data?: { procedure?: ProcedureSummary; candidates?: ProcedureSummary[] };
+  answer_data?: AnswerData;
 }
 export interface Conversation { id: number; title: string; created_at: string }
 export interface User { id: string; username: string; full_name: string; role: 'citizen' | 'staff' }
 export interface AuthResponse { user: User; csrf_token: string }
 
 export interface ProcedureSummary { id: string; code: string; name: string; aliases: string[]; jurisdiction: string | null; status: string; description?: string; applicable_subjects?: string }
-export interface Health { answer_mode: string; embedding_provider: string; llm_configured: boolean }
 export interface ChatEvent {
   conversation_id?: number; message_id?: number; delta?: string; sources?: Source[];
   error?: string; saved?: boolean; mode?: string;
   procedure?: ProcedureSummary | null; procedure_candidates?: ProcedureSummary[];
-  answer_data?: { procedure?: ProcedureSummary; candidates?: ProcedureSummary[] };
+  answer_data?: AnswerData;
 }

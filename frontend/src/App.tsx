@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { FormEvent } from 'react';
 import ConversationHistory from './components/chat/ConversationHistory';
 import Sources from './components/chat/Sources';
+import IntentConfirmation from './components/chat/IntentConfirmation';
 import AuthGate from './components/AuthGate';
 import AccountMenu from './components/AccountMenu';
 import KnowledgeManagement from './pages/KnowledgeManagement';
@@ -122,7 +123,9 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
     event.preventDefault();
     await sendQuestion(draft.trim());
   }
-  async function sendQuestion(question: string, procedureId: string | null = null) {
+  async function sendQuestion(question: string, procedureId: string | null = null, intent?: {
+    intent_action: 'confirm'; proposal_id: number; fields: string[]; details: string;
+  }) {
     if (!question || busy) return;
     setBusy(true); setError(''); setDraft('');
     const tempId = -Date.now();
@@ -130,7 +133,7 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
     const controller = new AbortController(); abort.current = controller;
     let assistantId = tempId - 1;
     try {
-      await sendChat({ message: question, conversation_id: conversationId, procedure_id: procedureId, jurisdiction: null, as_of: null }, data => {
+      await sendChat({ message: question, conversation_id: conversationId, procedure_id: procedureId, ...intent }, data => {
         if (data.conversation_id) {
           loadedConversation.current = data.conversation_id;
           navigate(`/chat/${data.conversation_id}`, true);
@@ -161,6 +164,8 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
       refreshConversations().catch(err => setError(err.message));
     }
   }
+
+  const lastAssistant = [...messages].reverse().find(message => message.role === 'assistant' && message.id > 0);
 
   if (management) return <KnowledgeManagement key={management[0]} kind={management[1] as 'documents' | 'procedures'}
     id={management[2]} onPublish={refreshProcedures} />;
@@ -201,12 +206,17 @@ function Workspace({ user, logout }: { user: User; logout: () => Promise<void> }
             {messages.length === 0 ? <div className="welcome"><h1 className="greeting-heading"><img className="greeting-drum" src="/trong-dong.png" alt="" /><span>Xin chào, {user.full_name}</span></h1></div> : <div className="message-list">{messages.map(message => <article className={`message ${message.role}`} key={message.id}><div className="message-body"><div className={`message-content${message.role === 'assistant' && message.content ? ' assistant-markdown' : ''}`}>{message.role === 'assistant' && message.content
               ? <AnswerMarkdown content={message.content} sources={message.sources}
                 open={initialSource => setSourceView({ sources: message.sources, initialSource })} />
-              : message.content || (message.status === 'pending' ? 'Đang xác định thủ tục và tìm tài liệu…' : 'Câu trả lời chưa hoàn tất.')}</div>{message.status === 'interrupted' && <div className="small muted">Câu trả lời bị gián đoạn.</div>}{message.answer_data?.candidates?.map(candidate => <button key={candidate.id} className="citation-button" disabled={busy} onClick={() => { setSelectedProcedureId(candidate.id); void sendQuestion('Tôi chọn thủ tục ' + candidate.name + '. Hãy hướng dẫn toàn bộ quy trình thực hiện.', candidate.id); }}><strong>{candidate.name}</strong><span className="candidate-description">{candidate.description || 'Thủ tục chưa có mô tả chi tiết trong danh mục.'}</span><span className="small">Chọn thủ tục này →</span></button>)}{message.sources.length > 0 && <button className="citation-button" type="button"
+              : message.content || (message.status === 'pending' ? 'Đang xử lý yêu cầu…' : 'Câu trả lời chưa hoàn tất.')}</div>{message.status === 'interrupted' && <div className="small muted">Câu trả lời bị gián đoạn.</div>}
+            {message.id === lastAssistant?.id && message.answer_data?.pending_intent && <IntentConfirmation
+              intent={message.answer_data.pending_intent} procedures={procedures} busy={busy}
+              confirm={(id, fields, details) => void sendQuestion('Xác nhận nội dung tra cứu.', id,
+                { intent_action: 'confirm', proposal_id: message.id, fields, details })} />}
+            {message.sources.length > 0 && <button className="citation-button" type="button"
               onClick={() => setSourceView({ sources: message.sources, initialSource: null })}>
               Tài liệu tham khảo ({message.sources.length})
             </button>}{message.role === 'assistant' && message.status === 'completed' && message.content && <MessageActions content={message.content} />}</div></article>)}</div>}
           </div>
-          <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="question">Câu hỏi về dịch vụ công</label><textarea ref={questionInput} id="question" placeholder="Hôm nay tôi có thể giúp gì cho bạn?" value={draft} maxLength={8000} disabled={busy} rows={1} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><div className="composer-bottom"><div className="composer-actions"><button type="button" className="icon-button speech-placeholder" disabled aria-label="Nhập bằng giọng nói (sắp có)" title="Nhập bằng giọng nói - sắp có"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg></button><button type="button" className="summary-trigger" aria-label="Tổng hợp thông tin" title="Tổng hợp thông tin" disabled={busy} onClick={() => setSummaryOpen(true)}><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 12h8M8 16h8M8 19h5"/></svg></button></div>{busy ? <button type="button" className="send-button" onClick={() => abort.current?.abort()} disabled={!abort.current} aria-label="Dừng câu trả lời">■</button> : <button className="send-button" disabled={!draft.trim()} aria-label="Gửi câu hỏi" type="submit">↑</button>}</div></form></div>
+          <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="question">Câu hỏi về dịch vụ công</label><textarea ref={questionInput} id="question" placeholder="Hôm nay tôi có thể giúp gì cho bạn?" value={draft} maxLength={8000} disabled={busy} rows={1} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><div className="composer-bottom"><div className="composer-actions"><button type="button" className="summary-trigger" aria-label="Tổng hợp thông tin" title="Tổng hợp thông tin" disabled={busy} onClick={() => setSummaryOpen(true)}><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 12h8M8 16h8M8 19h5"/></svg></button></div>{busy ? <button type="button" className="send-button" onClick={() => abort.current?.abort()} disabled={!abort.current} aria-label="Dừng câu trả lời">■</button> : <button className="send-button" disabled={!draft.trim()} aria-label="Gửi câu hỏi" type="submit">↑</button>}</div></form></div>
         </section>
         {sourceView && <Sources sources={sourceView.sources} initialSource={sourceView.initialSource}
           onClose={() => setSourceView(null)} />}

@@ -16,7 +16,7 @@ def progress(task, done, total):
         print(plain.encode("ascii", "ignore").decode(), flush=True)
 
 
-def call(path, payload=None):
+def call(path, payload):
     base = current_app.config["COLAB_URL"]
     key = current_app.config["COLAB_API_KEY"]
     if not base or not key:
@@ -25,7 +25,7 @@ def call(path, payload=None):
     try:
         timeout = httpx.Timeout(300.0, read=600.0) if path == "/generate" else 300.0
         with httpx.Client(base_url=base.rstrip("/"), headers=headers, timeout=timeout) as client:
-            reply = client.get(path) if payload is None else client.post(path, json=payload)
+            reply = client.post(path, json=payload)
             reply.raise_for_status()
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code

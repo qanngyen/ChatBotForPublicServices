@@ -4,7 +4,7 @@ import re
 from rag.pipeline import procedure_text
 from rag.prompts import read_prompt
 from rag.remote import generate, progress
-from rag.retrieval import optional_embed
+from rag.retrieval import retrieve_field
 
 FIELDS = {
     "applicable_subjects": "Đối tượng được đăng ký thực hiện thủ tục",
@@ -41,10 +41,8 @@ def extract_field(procedure, search, roles, index, values):
         progress("Ghép nội dung các trường đã điền", index, len(FIELDS))
     else:
         title = procedure_text(procedure)
-        query = f"{title}. {label}"
         progress(f"Tìm nguồn cho {label}", index, len(FIELDS))
-        vector, = optional_embed([query])
-        sources = search.context(query, vector, roles, focus=label, field=field)
+        sources = retrieve_field(search, roles, title, field, label)
         data = {"procedure": title, "field": label, "sources": sources}
         details = read_prompt(field) if field in {"required_documents", "processing_time", "fee"} else ""
         instruction = f"{title}\n{label}\n{read_prompt('extraction')}\n{details}"

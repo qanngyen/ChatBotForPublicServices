@@ -57,12 +57,19 @@ class RagFlowTest(unittest.TestCase):
         base = f"/api/manage/procedures/{procedure_id}"
         self.assertEqual(self.citizen.get("/api/manage/documents").status_code, 403)
         self.assertEqual(self.staff.post(f"{base}/draft", headers=self.staff_headers, json={}).status_code, 409)
-        calls, embeddings = [], []
+        calls, embeddings, embedding_requests, chat_fields = [], [], [], []
+        original_question = name + " mất bao lâu?"
         def model(path, payload):
             if path == "/embed":
                 embeddings.extend(payload["texts"])
+                embedding_requests.append(payload["texts"])
                 return {"vectors": [[1.0, 2.0] for _ in payload["texts"]]}
             data = json.loads(payload["data"])
+            if "procedures" in data:
+                self.assertEqual(data["question"], original_question)
+                candidate = next(item for item in data["procedures"] if item["name"] == name)
+                return {"text": json.dumps([{"id": "unknown-id", "case": "Ngoài danh mục"},
+                                            {"id": candidate["id"], "case": "Xin cấp giấy phép."}])}
             if "extracted_fields" in data:
                 calls.append("process_description")
                 self.assertEqual(set(data), {"extracted_fields"})
@@ -84,6 +91,10 @@ class RagFlowTest(unittest.TestCase):
                 return {"text": json.dumps({"value": "5 ngày", "chunk_ids": [
                     source["chunk_id"], "outside-the-prompt", source["chunk_id"],
                 ]})}
+            self.assertEqual(data["question"], original_question)
+            self.assertEqual(data["details"], "Nộp trực tiếp")
+            self.assertEqual(payload["max_tokens"], 4096)
+            chat_fields.append(data["requested_field"])
             return {"text": "See source [1]."}
 
         with patch("rag.remote.call", side_effect=model):
@@ -143,9 +154,39 @@ class RagFlowTest(unittest.TestCase):
             self.assertEqual(approved.status_code, 200, approved.json)
             self.assertEqual(approved.json["procedure"]["processing_time"], "5 ngày")
             chat = self.citizen.post("/api/chat", headers=self.citizen_headers,
-                                     json={"message": name + " mất bao lâu?"})
+                                     json={"message": original_question})
+            self.assertEqual(chat.status_code, 200)
+            proposed = json.loads(chat.get_data(as_text=True).splitlines()[0].removeprefix("data: "))
+            self.assertEqual(proposed["sources"], [])
+            intent = proposed["answer_data"]["pending_intent"]
+            self.assertIsNone(intent["procedure_id"])
+            self.assertEqual(intent["candidates"], [
+                {"id": procedure_id, "name": name, "case": "Xin cấp giấy phép."},
+            ])
+            self.assertEqual(intent["fields"], ["processing_time"])
+            self.assertEqual(intent["details"], "")
+            confirmation = {"message": "Xác nhận nội dung tra cứu.", "intent_action": "confirm",
+                            "conversation_id": proposed["conversation_id"], "proposal_id": proposed["message_id"],
+                            "procedure_id": procedure_id, "fields": ["receiving_agency", "fee"],
+                            "details": "Nộp trực tiếp"}
+            self.assertEqual(self.citizen.post("/api/chat", headers=self.citizen_headers,
+                                              json={**confirmation, "proposal_id": proposed["message_id"] - 1}).status_code, 409)
+            before_chat_embeddings = len(embedding_requests)
+            chat = self.citizen.post("/api/chat", headers=self.citizen_headers, json=confirmation)
+            self.assertEqual(self.citizen.post("/api/chat", headers=self.citizen_headers,
+                                              json=confirmation).status_code, 409)
         self.assertEqual(chat.status_code, 200)
         event = json.loads(chat.get_data(as_text=True).splitlines()[0].removeprefix("data: "))
+        self.assertEqual(event["answer_data"]["confirmed_intent"]["details"], "Nộp trực tiếp")
+        self.assertEqual(event["answer_data"]["confirmed_intent"]["question"], original_question)
+        self.assertEqual(len(chat_fields), 2)
+        self.assertIn("Cơ quan nhận hồ sơ", chat_fields[0])
+        self.assertIn("Lệ phí", chat_fields[1])
+        [first], [second] = embedding_requests[before_chat_embeddings:]
+        self.assertIn(chat_fields[0], first)
+        self.assertNotIn(chat_fields[1], first)
+        self.assertIn(chat_fields[1], second)
+        self.assertNotIn(chat_fields[0], second)
         source = event["sources"][0]
         self.assertIn(source["document_id"], {doc_id, other})
         excerpt = self.citizen.get(f"/api/sources/{source['chunk_id']}/preview")

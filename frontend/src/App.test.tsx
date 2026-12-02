@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
-import { api } from './services/api';
+import { api, sendChat } from './services/api';
 import type { User } from './types';
 
 const session = vi.hoisted(() => ({ role: 'staff' as 'staff' | 'citizen', logout: vi.fn() }));
@@ -32,6 +32,35 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 async function render() { await act(async () => root.render(<App />)); }
 async function click(element: Element | null) { expect(element).not.toBeNull(); await act(async () => (element as HTMLElement).click()); }
 function button(text: string) { return Array.from(document.querySelectorAll('button')).find(item => item.textContent === text) || null; }
+
+it('shows fields after a candidate is chosen and submits the selected fields in one confirmation', async () => {
+  const original = vi.mocked(api).getMockImplementation()!;
+  window.history.replaceState(null, '', '/chat/12');
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path === '/conversations/12') return { messages: [{
+      id: 2, role: 'assistant', content: 'Bạn muốn tra cứu thủ tục nào?', sources: [], status: 'completed',
+      answer_data: { pending_intent: {
+        procedure_id: null, procedure_name: null, fields: ['fee'], details: '', as_of: null, jurisdiction: null,
+        candidates: [{ id: 'a', name: 'Thủ tục A', case: 'Đăng ký mới' },
+          { id: 'b', name: 'Thủ tục B', case: 'Cấp lại giấy tờ' }],
+      } },
+    }] } as never;
+    return original(path, options);
+  });
+  vi.mocked(sendChat).mockClear();
+  await render();
+  expect(host.textContent).toContain('Cấp lại giấy tờ');
+  expect(host.querySelector('input[type="checkbox"]')).toBeNull();
+  await click(button('Thủ tục BCấp lại giấy tờ'));
+  expect(host.querySelector('input[type="checkbox"]:checked')).not.toBeNull();
+  await click(host.querySelectorAll('input[type="checkbox"]')[4]);
+  expect(sendChat).not.toHaveBeenCalled();
+  await click(button('Xác nhận và tra cứu'));
+  expect(sendChat).toHaveBeenCalledWith(expect.objectContaining({
+    conversation_id: 12, proposal_id: 2, procedure_id: 'b', intent_action: 'confirm',
+    fields: ['fee', 'required_documents'],
+  }), expect.any(Function), expect.any(AbortSignal));
+});
 
 it('renders Markdown headings and lists in assistant answers', async () => {
   const original = vi.mocked(api).getMockImplementation()!;
@@ -219,7 +248,6 @@ it('opens with greeting and composer, with history visible and filters, sources 
   await click(document.querySelector('[aria-label="Thanh bên"]'));
   expect(document.querySelector('aside.sidebar')?.hasAttribute('hidden')).toBe(false);
   expect(document.querySelector('.chatbot-name')).not.toBeNull();
-  expect(document.querySelector('.speech-placeholder')?.hasAttribute('disabled')).toBe(true);
   expect(document.querySelector('.chat-options')).toBeNull();
 });
 

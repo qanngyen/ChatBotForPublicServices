@@ -157,43 +157,6 @@ summary {
   white-space: nowrap;
   color: #d4dfed
 }
-.account-menu>button {
-  font-size: 13px;
-  padding: 7px 10px;
-  background: #ffffff0a;
-  color: #fff;
-  border-color: #ffffff40;
-  white-space: nowrap
-}
-.account-menu>button:hover:not(:disabled) {
-  background: #ffffff20
-}
-.portal-navigation {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  padding: 0 28px;
-  background: #17365d;
-  border-bottom: 2px solid #3284c5;
-  gap: 6px
-}
-.portal-navigation>button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #e1eaf5;
-  padding: 12px 20px;
-  font-size: 15px;
-  font-weight: 600
-}
-.portal-navigation>button.active {
-  background: #245282;
-  color: #fff;
-  box-shadow: inset 0 -3px #ffd84d
-}
-.portal-navigation>button:hover:not(:disabled) {
-  background: #284c78
-}
 .portal-body {
   display: flex;
   flex: 1;
@@ -282,17 +245,8 @@ summary {
 .welcome {
   text-align: center
 }
-.welcome .eyebrow {
-  font-size: 11px;
-  margin-bottom: 10px
-}
 .welcome h1 {
   margin-bottom: 12px
-}
-.welcome>p {
-  font-size: 15px;
-  color: var(--muted);
-  margin-bottom: 18px
 }
 .message {
   display: flex;
@@ -314,18 +268,6 @@ summary {
   padding: 6px 10px;
   margin: 12px 8px 0 0
 }
-.answer-source-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px
-}
-.answer-source-links a {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  padding: 5px 8px
-}
 .composer-area {
   width: 100%
 }
@@ -344,65 +286,10 @@ summary {
   justify-content: space-between;
   gap: 10px
 }
-.composer-bottom>span {
-  font-size: 12px;
-  color: var(--muted)
-}
 .send-button {
   display: grid;
   place-items: center;
   padding: 0
-}
-.sources-panel {
-  width: 290px;
-  flex: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 22px 18px;
-  border-left: 1px solid var(--border);
-  background: #f8fafd;
-  min-height: 0
-}
-.sources-panel h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 10px
-}
-.count {
-  font-size: 12px;
-  background: #e4ecf7;
-  color: #31598e;
-  border-radius: 4px;
-  padding: 1px 7px
-}
-.source-empty {
-  border: 1px dashed #bccce1;
-  background: #fff;
-  padding: 20px 14px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
-  margin-top: 20px
-}
-.source-empty>span {
-  font-size: 26px;
-  color: #7597bd
-}
-.source-empty p {
-  margin: 8px 0 0
-}
-.source-card {
-  margin-top: 14px;
-  border: 1px solid var(--border);
-  background: #fff;
-  font-size: 13px
-}
-.source-card summary {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  overflow-wrap: anywhere
 }
 .source-number {
   padding: 0 6px;
@@ -411,21 +298,6 @@ summary {
   border-radius: 3px;
   font-size: 12px;
   flex: none
-}
-.source-meta {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 12px 0
-}
-.excerpt {
-  font-size: 14px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 12px 0
-}
-.source-card a {
-  font-weight: 600
 }
 .management-dialog {
   padding: 0;
@@ -464,28 +336,6 @@ summary {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 22px
-}
-.procedure-form label {
-  margin-bottom: 15px
-}
-.procedure-form input,.procedure-form select,.procedure-form textarea {
-  width: 100%
-}
-.form-row {
-  display: flex;
-  gap: 16px
-}
-.form-row>label {
-  flex: 1;
-  min-width: 0
-}
-.document-metadata {
-  margin: 14px 0;
-  color: #536b89;
-  font-size: 14px
-}
-.document-metadata summary {
-  margin-bottom: 14px
 }
 .danger-link {
   color: #ad3838
@@ -551,19 +401,7 @@ summary {
   border: 0;
   line-height: 1.7
 }
-.modal {
-  width: min(780px,100%);
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  color: #243449
-}
-.modal h2 {
-  padding-right: 85px
-}
 @media(min-width:1500px) {
-  .sources-panel {
-    width: 330px
-  }
   .sidebar {
     width: 250px
   }
@@ -572,10 +410,6 @@ summary {
   .sidebar {
     width: 195px;
     padding: 16px 10px 0
-  }
-  .sources-panel {
-    width: 250px;
-    padding: 18px 14px
   }
   .messages {
     padding: 0 20px
@@ -599,9 +433,6 @@ summary {
   }
   .brand {
     font-size: 21px
-  }
-  .portal-navigation {
-    padding: 0 14px
   }
   .auth-form-wrap {
     padding: 24px
@@ -630,17 +461,6 @@ summary {
     flex: 1;
     font-size: 12px
   }
-  .account-menu>button {
-    font-size: 12px;
-    padding: 6px 9px
-  }
-  .portal-navigation {
-    padding: 0 8px
-  }
-  .portal-navigation>button {
-    font-size: 14px;
-    padding: 11px 12px
-  }
   .portal-body {
     display: block;
     flex: 1;
@@ -665,37 +485,11 @@ summary {
     margin: 24px auto;
     max-width: 500px
   }
-  .welcome .eyebrow {
-    font-size: 10px
-  }
   .welcome h1 {
     font-size: 28px
   }
-  .welcome>p {
-    font-size: 14px
-  }
   .composer-area {
     padding: 12px 16px 16px
-  }
-  .composer-bottom>span {
-    font-size: 11px
-  }
-  .sources-panel {
-    width: 100%;
-    overflow: visible;
-    border-left: 0;
-    border-top: 1px solid var(--border);
-    padding: 18px 16px
-  }
-  .source-empty {
-    padding: 12px;
-    margin-top: 12px
-  }
-  .source-empty>span {
-    display: none
-  }
-  .source-empty p {
-    margin: 0
   }
   .message {
     gap: 10px
@@ -725,13 +519,6 @@ summary {
   .management-dialog-body {
     padding: 18px
   }
-  .form-row {
-    flex-wrap: wrap
-  }
-  .form-row>label {
-    flex: 1 1 100%;
-    max-width: 100%
-  }
   .auth-page {
     grid-template-columns: 1fr
   }
@@ -754,12 +541,6 @@ summary {
   .welcome h1 {
     font-size: 27px;
     margin-bottom: 8px
-  }
-  .welcome>p {
-    margin-bottom: 12px
-  }
-  .welcome .eyebrow {
-    margin-bottom: 7px
   }
   .composer-area {
     padding-top: 9px;
@@ -900,24 +681,6 @@ summary {
 .primary:hover:not(:disabled),.send-button:hover:not(:disabled) {
   background: #173e72
 }
-.chat-options {
-  flex: none;
-  background: #f0f5fc;
-  border-bottom: 1px solid var(--border);
-  max-height: 40dvh;
-  overflow-y: auto
-}
-.chat-empty .chat-options {
-  position: absolute;
-  bottom: 16px;
-  left: 24px;
-  width: min(520px,calc(100% - 48px));
-  z-index: 4;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 8px 28px #16375c18;
-  background: #f7faff
-}
 .messages {
   scrollbar-gutter: auto
 }
@@ -926,30 +689,6 @@ summary {
 }
 .message-content {
   color: #243449
-}
-.source-drawer {
-  position: relative;
-  display: flex;
-  min-height: 0;
-  flex: none;
-  width: 310px;
-  border-left: 1px solid var(--border)
-}
-.source-drawer .sources-panel {
-  width: 100%;
-  border: 0
-}
-.source-close {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  z-index: 1
-}
-.source-card a {
-  color: #285c99
-}
-.sources-panel .eyebrow {
-  display: none
 }
 .panel {
   border-color: var(--border);
@@ -975,9 +714,6 @@ a {
 @media(max-width:950px) {
   .sidebar:not([hidden]) {
     display: flex
-  }
-  .source-drawer {
-    width: 270px
   }
 }
 @media(max-width:700px),(max-height:550px) {
@@ -1045,28 +781,8 @@ a {
     width: min(290px,85vw);
     box-shadow: 12px 0 30px #16375c18
   }
-  .source-drawer {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(350px,100%);
-    z-index: 6;
-    background: #f2f7fd;
-    box-shadow: -12px 0 30px #16375c18
-  }
-  .source-drawer .sources-panel {
-    overflow-y: auto
-  }
-  .chat-options {
-    max-height: 40dvh;
-    overflow-y: auto
-  }
   .account-menu {
     width: auto
-  }
-  .chat-empty .chat-options {
-    bottom: 8px;
-    left: 16px;
-    width: calc(100% - 32px)
   }
 }
 /* Blue civic identity with a decorative bronze drum watermark. */
@@ -1165,9 +881,6 @@ a {
 .chat-empty .chat-main {
   padding-top: 54px
 }
-.source-drawer .sources-panel {
-  padding-top: 64px
-}
 @media(max-width:700px),(max-height:550px) {
   .minimal-header {
     height: auto;
@@ -1180,7 +893,6 @@ a {
     padding-top: 50px
   }
 }
-/* Procedure directory: default compact rows, optional folder cards. */
 /* Soft blue workspace: inset frame, rounded surfaces and quiet controls. */
 :root {
   background: #d6e3f4;
@@ -1271,11 +983,6 @@ body {
   font-size: 13px;
   color: #657c98
 }
-.history-list button.current {
-  background: #eaf1fc;
-  color: #285e9f;
-  font-weight: 500
-}
 .history-list button:hover:not(:disabled) {
   background: #f1f5fc
 }
@@ -1313,10 +1020,6 @@ body {
 .composer-bottom {
   margin-top: 4px
 }
-.speech-placeholder {
-  color: #7899c1;
-  border-radius: 50%
-}
 .send-button {
   border-radius: 50%;
   width: 36px;
@@ -1352,31 +1055,7 @@ body {
   color: #4274ad;
   border-color: #e0eafa
 }
-.answer-source-links a {
-  border-radius: 10px;
-  background: #f1f6fe;
-  color: #4274ad
-}
-.source-drawer {
-  border: 0;
-  margin: 12px;
-  border-radius: 22px;
-  overflow: hidden;
-  box-shadow: 0 3px 20px #234b7708;
-  background: #fff
-}
-.source-drawer .sources-panel {
-  background: #ffffffed
-}
-.source-card {
-  border-color: #e5ecf6;
-  border-radius: 16px;
-  padding: 16px
-}
-.source-empty {
-  border-radius: 16px
-}
-.source-number,.count {
+.source-number {
   border-radius: 6px;
   background: #eaf2ff;
   color: #557fae
@@ -1438,9 +1117,6 @@ body {
   .sidebar:not([hidden]) {
     width: 235px
   }
-  .source-drawer {
-    width: 270px
-  }
 }
 @media(max-width:700px),(max-height:550px) {
   #root {
@@ -1479,12 +1155,6 @@ body {
     border-radius: 18px;
     width: min(275px,85vw);
     padding-top: 62px
-  }
-  .source-drawer {
-    inset: 7px 7px 7px auto;
-    margin: 0;
-    border-radius: 18px;
-    width: min(330px,calc(100% - 14px))
   }
   .message-body {
     padding: 13px 15px
@@ -1812,9 +1482,6 @@ body {
   min-height: 0;
   overflow-y: auto
 }
-.source-drawer,.source-drawer .sources-panel {
-  background: #fff
-}
 .auth-page,.auth-form-wrap,.auth-form {
   background: #fff
 }
@@ -1836,7 +1503,7 @@ body {
 .app-shell,.auth-page,.management-dialog {
   color: #111
 }
-.app-shell :is(h1,h2,h3,p,label,dt,dd,strong,time,a,button,input,textarea,select,summary,.muted,.small,.eyebrow,.sidebar-label,.procedure-folder-code,.procedure-folder-meta,.procedure-folder-footer,.draft-count,.procedure-state,.count,.source-meta,.source-number,.message-content,.summary-citation,.tools-popover>span),.management-dialog :is(h1,h2,h3,p,label,dt,dd,a,button,input,textarea,select,summary,.muted,.small,.summary-table th) {
+.app-shell :is(h1,h2,h3,p,label,dt,dd,strong,time,a,button,input,textarea,select,summary,.muted,.small,.eyebrow,.sidebar-label,.source-number,.message-content,.summary-citation,.tools-popover>span),.management-dialog :is(h1,h2,h3,p,label,dt,dd,a,button,input,textarea,select,summary,.muted,.small,.summary-table th) {
   color: #111
 }
 .app-shell .message.user .message-content,.history-row.current .history-open,.history-list .history-open,.history-list .history-pin {
@@ -1852,7 +1519,7 @@ body {
   background: #f9dfdf;
   border-color: #ebc5c5
 }
-.tools-menu>summary,.icon-button,.summary-table th,.citation-button,.answer-source-links a {
+.tools-menu>summary,.icon-button,.summary-table th,.citation-button {
   color: #111
 }
 input::placeholder,textarea::placeholder,.composer textarea::placeholder {
@@ -2338,7 +2005,7 @@ input::placeholder,textarea::placeholder,.composer textarea::placeholder {
   .chat-layout:not(.chat-empty) .composer-actions {
     gap: 0
   }
-  .chat-layout:not(.chat-empty) .composer-actions .icon-button,.chat-layout:not(.chat-empty) .summary-trigger {
+  .chat-layout:not(.chat-empty) .summary-trigger {
     width: 30px
   }
 }
@@ -2379,7 +2046,7 @@ input::placeholder,textarea::placeholder,.composer textarea::placeholder {
   align-self: auto;
   flex: none
 }
-.chat-layout:not(.chat-empty) .composer-actions .icon-button,.chat-layout:not(.chat-empty) .summary-trigger {
+.chat-layout:not(.chat-empty) .summary-trigger {
   height: 36px;
   width: 34px
 }
@@ -2474,9 +2141,6 @@ input::placeholder,textarea::placeholder,.composer textarea::placeholder {
 }
 .sidebar-brand-controls.sidebar-collapsed {
   width: auto
-}
-.source-drawer .sources-panel {
-  padding-bottom: 70px
 }
 @media(max-width:950px) {
   .composer-area {
@@ -3049,13 +2713,6 @@ input::placeholder,textarea::placeholder,.composer textarea::placeholder {
     font-size: 26px
   }
 }
-.candidate-description {
-  display: block;
-  white-space: pre-wrap;
-  font-weight: 400;
-  margin: 10px 0;
-  text-align: left
-}
 .manage-page {
   width: min(100% - 32px, 1050px);
   margin: 0 auto;
@@ -3106,3 +2763,40 @@ input::placeholder,textarea::placeholder,.composer textarea::placeholder {
 .manage-values dd, .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .manage-form fieldset { padding: 0; border: 0; }
 .manage-form label { display: grid; gap: 6px; }
+.chat-intent {
+  display: grid;
+  gap: .75rem;
+  margin: .75rem 0;
+  min-width: 0;
+  border: 1px solid currentColor;
+  border-radius: .75rem;
+  padding: .75rem;
+}
+
+.chat-intent > label {
+  display: grid;
+  gap: .25rem;
+}
+
+.chat-intent select,
+.chat-intent textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.chat-intent-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+
+.chat-intent > button {
+  justify-self: start;
+}
+
+.chat-procedure-candidates > button {
+  justify-self: stretch;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

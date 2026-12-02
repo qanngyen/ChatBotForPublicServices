@@ -52,6 +52,14 @@ def optional_embed(texts):
         return [None] * len(texts)
 
 
+def retrieve_field(search, roles, title, field, focus):
+    if not search.items:
+        return []
+    query = f"{title}. {focus}"
+    vector, = optional_embed([query])
+    return search.context(query, vector, roles, focus=focus, field=field)
+
+
 def visible_rows(*filters, as_of=None, jurisdiction=None):
     as_of = as_of or datetime.now(timezone(timedelta(hours=7))).date().isoformat()
     metadata = Document.metadata_fields
@@ -266,7 +274,7 @@ class Search:
                         pending.append(target.chunk.id)
         return selected
 
-    def context(self, query, vector, roles, *, focus, field=None):
+    def context(self, query, vector, roles, *, focus, field=None, priority_order=False):
         ranked = self.rank(self.items, query, vector, focus=focus)
         if not ranked:
             return []
@@ -295,5 +303,6 @@ class Search:
             if item.span:
                 add(self.units[(item.document.id, item.span["unit"])])
         add(item for _, item in ranked)
-        ordered = sorted(picked.values(), key=lambda item: (item.document.id, item.chunk.position))
+        ordered = list(picked.values()) if priority_order else sorted(
+            picked.values(), key=lambda item: (item.document.id, item.chunk.position))
         return evidence(ordered, roles)

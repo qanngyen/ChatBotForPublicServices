@@ -10,7 +10,7 @@ from models.knowledge import Chunk, Procedure
 from rag.knowledge import KNOWLEDGE_KEY, load_knowledge
 from rag.prompts import read_prompt
 from rag.remote import generate, progress
-from rag.retrieval import contains_phrase, cosine, optional_embed, terms, visible_rows
+from rag.retrieval import contains_phrase, cosine, optional_embed, retrieve_field, terms, visible_rows
 
 def procedure_text(procedure):
     return f"{procedure.name}. {(procedure.fields.get('description') or '')[:1200]}"
@@ -61,6 +61,56 @@ def resolve_procedure(question, history, catalog, *, as_of=None, jurisdiction=No
     return None, [p for score, p in ranked[:3] if score >= max(1, best - 1)]
 
 
+def answer_fields(procedure, question, details, as_of, jurisdiction, fields):
+    progress("Bộ tri thức thủ tục — Đang nạp chunk", 0, 1)
+    search, roles = load_knowledge(procedure, as_of=as_of, jurisdiction=jurisdiction)
+    progress(f"Bộ tri thức thủ tục — Đã nạp {len(search.items)} chunk hợp lệ", 1, 1)
+    title = procedure_text(procedure)
+    sections, sources = [], {}
+    for index, (field, label) in enumerate(fields, 1):
+        task = f"Trường {index}/{len(fields)} — {label}"
+        progress(f"{task} — Đang truy xuất chunk", 0, 2)
+        focus = f"{label}. {details}" if details else label
+        passages = retrieve_field(search, roles, title, field, focus)
+        text = "Chưa tìm thấy nguồn phù hợp cho mục này trong bộ tri thức của thủ tục."
+        if passages:
+            progress(f"{task} — Tìm được {len(passages)} chunk, đang chờ Qwen", 1, 2)
+            instruction = read_prompt("answer")
+            if field in {"required_documents", "processing_time", "fee"}:
+                instruction += "\n" + read_prompt(field)
+            result = "Đã nhận câu trả lời từ Qwen"
+            try:
+                text = generate(
+                    instruction, {"question": question, "requested_field": label,
+                                  "procedure": procedure.name, "details": details, "as_of": as_of,
+                                  "jurisdiction": jurisdiction or procedure.fields.get("jurisdiction"),
+                                  "sources": passages},
+                    max_tokens=4096,
+                )
+            except HTTPException as error:
+                if error.code not in (502, 503):
+                    raise
+                result = f"Qwen trả lỗi HTTP {error.code}"
+                text = "Qwen chưa trả được kết quả cho mục này. Bạn có thể xem các đoạn nguồn bên dưới."
+            citations = {}
+            for source in passages:
+                chunk_id = source["chunk_id"]
+                if chunk_id not in sources:
+                    sources[chunk_id] = {**source, "citation": len(sources) + 1}
+                citations[str(source["citation"])] = sources[chunk_id]["citation"]
+            if any(number not in citations for number in re.findall(r"\[(\d+)\]", text)):
+                result = "Qwen trả trích dẫn không hợp lệ"
+                text = "Mục này chưa có trích dẫn hợp lệ. Bạn có thể xem các đoạn nguồn bên dưới."
+            else:
+                text = re.sub(r"\[(\d+)\]", lambda match: f"[{citations[match[1]]}]", text)
+        else:
+            result = "Không tìm thấy chunk phù hợp"
+        progress(f"{task} — {result}", 2, 2)
+        sections.append(f"### {label}\n\n{text}")
+        progress("Tra cứu — Số trường đã xử lý", index, len(fields))
+    return "\n\n".join(sections), list(sources.values())
+
+
 def answer(question, history, selected, *, as_of=None, jurisdiction=None):
     progress("Hội thoại", 0, 3)
     if selected is None:
@@ -76,9 +126,9 @@ def answer(question, history, selected, *, as_of=None, jurisdiction=None):
     progress("Xác định thủ tục", 1, 3)
     title = procedure_text(selected)
     search, roles = load_knowledge(selected, as_of=as_of, jurisdiction=jurisdiction)
-    term = f"{title}. {question}"
-    vector, = optional_embed([term]) if search.items else [None]
-    sources = search.context(term, vector, roles, focus=question)
+    query = f"{title}. {question}"
+    vector, = optional_embed([query]) if search.items else [None]
+    sources = search.context(query, vector, roles, focus=question)
     progress("Tìm và ghép nguồn trong bộ tri thức thủ tục", 2, 3)
     if sources:
         recent = [{"role": msg.role, "content": msg.content[:500]} for msg in history[-4:]]
