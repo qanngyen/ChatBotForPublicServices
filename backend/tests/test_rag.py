@@ -6,7 +6,23 @@ from unittest.mock import patch
 from app import create_app
 from extensions import db
 from models.knowledge import Draft, Procedure
+from rag.pipeline import remap_citations
 from services.auth_service import create_user
+
+
+class CitationTest(unittest.TestCase):
+    def test_remaps_per_field_numbers_and_deduplicates_adjacent_citations(self):
+        sources = {}
+        first = [{"citation": 1, "chunk_id": "a"}, {"citation": 2, "chunk_id": "b"},
+                 {"citation": 3, "chunk_id": "unused"}]
+        second = [{"citation": 1, "chunk_id": "c"}, {"citation": 2, "chunk_id": "a"}]
+        self.assertEqual(remap_citations("Ý đầu [số 2] [2, 1]. Ý sau [1].", first, sources),
+                         "Ý đầu [1] [2]. Ý sau [2].")
+        self.assertEqual(remap_citations("Thông tin [1] [số 2] [1].", second, sources),
+                         "Thông tin [3] [2].")
+        self.assertEqual([(key, item["citation"]) for key, item in sources.items()],
+                         [("b", 1), ("a", 2), ("c", 3)])
+        self.assertIsNone(remap_citations("Nguồn ngoài trường [3].", second, sources))
 
 
 class RagFlowTest(unittest.TestCase):

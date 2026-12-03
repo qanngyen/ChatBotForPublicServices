@@ -84,10 +84,12 @@ it('opens sources on demand and highlights the cited passage from an inline numb
     chunk_id: 'chunk-1', document_id: 'doc-1', title: 'Văn bản nguồn', citation: 1,
     content: 'Đoạn liên quan.', source_url: '/api/documents/doc-1/file#page=3', page_number: 3,
   };
+  const other = { ...source, chunk_id: 'chunk-2', citation: 2, page_number: 4, content: 'Đoạn khác.' };
   window.history.replaceState(null, '', '/chat/12');
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (path === '/conversations/12') return { messages: [
-      { id: 2, role: 'assistant', content: 'Xem căn cứ [số 1]. Số chưa có nguồn [9].', sources: [source], status: 'completed' },
+      { id: 2, role: 'assistant', content: 'Xem căn cứ [số 1] [1, 2] [2]. Số chưa có nguồn [9].',
+        sources: [source, other], status: 'completed' },
     ] } as never;
     if (path === '/sources/chunk-1/preview') return {
       before: 'Đoạn trước. ', highlight: source.content, after: ' Đoạn sau.',
@@ -96,14 +98,14 @@ it('opens sources on demand and highlights the cited passage from an inline numb
   });
   await render();
   expect(document.querySelector('dialog')).toBeNull();
-  expect(document.querySelectorAll('.inline-citation')).toHaveLength(1);
+  expect(Array.from(document.querySelectorAll('.inline-citation'), item => item.textContent)).toEqual(['1', '2']);
   await click(document.querySelector('[aria-label="Mở nguồn 1"]'));
   expect(document.querySelector('dialog mark')?.textContent).toBe(source.content);
   expect(document.querySelector('dialog .source-preview-text')?.textContent).toContain('Đoạn trước.');
   expect(document.querySelector('dialog .reference-list')).toBeNull();
   await click(document.querySelector('[aria-label="Đóng cửa sổ"]'));
-  await click(button('Tài liệu tham khảo (1)'));
-  expect(document.querySelectorAll('dialog .reference-list li')).toHaveLength(1);
+  await click(button('Tài liệu tham khảo (2)'));
+  expect(document.querySelectorAll('dialog .reference-list li')).toHaveLength(2);
   expect(document.querySelector('dialog mark')).toBeNull();
   await click(document.querySelector('dialog .reference-list button'));
   expect(document.querySelector('dialog mark')?.textContent).toBe(source.content);

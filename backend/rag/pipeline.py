@@ -12,6 +12,31 @@ from rag.prompts import read_prompt
 from rag.remote import generate, progress
 from rag.retrieval import contains_phrase, cosine, optional_embed, retrieve_field, terms, visible_rows
 
+CITATION = r"\[\s*(?:số\s+)?\d+(?:\s*[,;]\s*(?:số\s+)?\d+)*\s*\](?!\()"
+CITATION_GROUP = re.compile(rf"{CITATION}(?:[ \t]*(?:[,;][ \t]*)?{CITATION})*", re.IGNORECASE)
+
+
+def remap_citations(text, passages, sources):
+    local = {int(source["citation"]): source for source in passages}
+    cited = list(dict.fromkeys(int(number) for group in CITATION_GROUP.finditer(text)
+                              for number in re.findall(r"\d+", group[0])))
+    invalid = any(number not in local for number in cited)
+    # Keep the retrieved passages available if Qwen cannot cite them.
+    for source in passages if invalid or not cited else (local[number] for number in cited):
+        chunk_id = source["chunk_id"]
+        if chunk_id not in sources:
+            sources[chunk_id] = {**source, "citation": len(sources) + 1}
+    if invalid:
+        return None
+
+    def replace(group):
+        numbers = dict.fromkeys(sources[local[int(number)]["chunk_id"]]["citation"]
+                                for number in re.findall(r"\d+", group[0]))
+        return " ".join(f"[{number}]" for number in numbers)
+
+    return CITATION_GROUP.sub(replace, text)
+
+
 def procedure_text(procedure):
     return f"{procedure.name}. {(procedure.fields.get('description') or '')[:1200]}"
 
@@ -92,17 +117,10 @@ def answer_fields(procedure, question, details, as_of, jurisdiction, fields):
                     raise
                 result = f"Qwen trả lỗi HTTP {error.code}"
                 text = "Qwen chưa trả được kết quả cho mục này. Bạn có thể xem các đoạn nguồn bên dưới."
-            citations = {}
-            for source in passages:
-                chunk_id = source["chunk_id"]
-                if chunk_id not in sources:
-                    sources[chunk_id] = {**source, "citation": len(sources) + 1}
-                citations[str(source["citation"])] = sources[chunk_id]["citation"]
-            if any(number not in citations for number in re.findall(r"\[(\d+)\]", text)):
+            text = remap_citations(text, passages, sources)
+            if text is None:
                 result = "Qwen trả trích dẫn không hợp lệ"
                 text = "Mục này chưa có trích dẫn hợp lệ. Bạn có thể xem các đoạn nguồn bên dưới."
-            else:
-                text = re.sub(r"\[(\d+)\]", lambda match: f"[{citations[match[1]]}]", text)
         else:
             result = "Không tìm thấy chunk phù hợp"
         progress(f"{task} — {result}", 2, 2)

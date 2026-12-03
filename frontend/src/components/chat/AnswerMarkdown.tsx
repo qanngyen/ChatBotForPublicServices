@@ -2,7 +2,8 @@ import Markdown from 'react-markdown';
 import type { Source } from '../../types';
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
-const citationPattern = /\[\s*(?:số\s+)?(\d+)\s*\]/giu;
+const citation = String.raw`\[\s*(?:số\s+)?\d+(?:\s*[,;]\s*(?:số\s+)?\d+)*\s*\]`;
+const citationPattern = new RegExp(String.raw`${citation}(?:[ \t]*(?:[,;][ \t]*)?${citation})*`, 'giu');
 
 function linkCitations(node: Node, citations: Set<number>) {
   if (!node.children || ['link', 'linkReference', 'code', 'inlineCode'].includes(node.type)) return;
@@ -15,11 +16,14 @@ function linkCitations(node: Node, citations: Set<number>) {
     const parts: Node[] = [];
     let start = 0;
     for (const match of content.matchAll(citationPattern)) {
-      const number = Number(match[1]);
-      if (!citations.has(number)) continue;
+      const numbers = [...new Set(Array.from(match[0].matchAll(/\d+/g), item => Number(item[0])))];
+      if (!numbers.some(number => citations.has(number))) continue;
       if (match.index > start) parts.push({ type: 'text', value: content.slice(start, match.index) });
-      parts.push({ type: 'link', url: `#citation-${number}`,
-        children: [{ type: 'text', value: match[0] }] });
+      for (const number of numbers) {
+        parts.push(citations.has(number)
+          ? { type: 'link', url: `#citation-${number}`, children: [{ type: 'text', value: String(number) }] }
+          : { type: 'text', value: ` [${number}]` });
+      }
       start = match.index + match[0].length;
     }
     if (!parts.length) return [child];
@@ -38,6 +42,7 @@ export default function AnswerMarkdown({ content, sources, open }: {
       const number = /^#citation-(\d+)$/.exec(href || '');
       const source = number ? byNumber.get(Number(number[1])) : undefined;
       return source ? <button type="button" className="inline-citation" aria-label={`Mở nguồn ${source.citation}`}
-        onClick={() => open(source)}>{children}</button> : <a href={href}>{children}</a>;
+        title={source.page_number ? `${source.title} · Trang ${source.page_number}` : source.title}
+        onClick={() => open(source)}>{source.citation}</button> : <a href={href}>{children}</a>;
     } }}>{content}</Markdown>;
 }

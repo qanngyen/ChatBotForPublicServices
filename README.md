@@ -13,7 +13,7 @@ flowchart TD
     subgraph P2["2. Tạo cơ sở tri thức cho thủ tục"]
         P[Tên và mô tả thủ tục] --> D[Chọn vùng mốc và mở rộng theo dẫn chiếu]
         D --> E[Lưu phạm vi chunk của thủ tục]
-        E --> F[Bóc tách các trường và tổng hợp quy trình]
+        E --> F[Bóc tách các riêng từng trường và tổng hợp quy trình]
         F --> G[Nhân sự duyệt và công bố thủ tục]
     end
     subgraph P3["3. Hội thoại"]
@@ -359,17 +359,36 @@ Người dùng gửi `{"message":"Đăng ký thẻ thư viện có mất phí kh
 
 ## Chạy trên máy local
 
-Chuẩn bị Python, Node.js, cơ sở dữ liệu PostgreSQL và notebook Colab đang phục vụ API. Trong `backend/.env`, giữ `DATABASE_URL` nếu đã cấu hình hoặc điền chuỗi kết nối của cơ sở dữ liệu. Thêm URL tunnel và khóa trùng với Colab Secret.
+### Tạo cơ sở dữ liệu PostgreSQL
+
+Cài PostgreSQL và khởi động dịch vụ PostgreSQL trên cổng `5432`. Từ thư mục gốc repo, chạy hai lệnh sau một lần trong PowerShell. Nếu chưa tìm thấy `createuser` hoặc `createdb`, thêm thư mục `bin` của PostgreSQL vào `PATH` của terminal.
+
+```powershell
+createuser -h localhost -p 5432 -U postgres -P cps_app
+createdb -h localhost -p 5432 -U postgres -O cps_app cps_db
+```
+
+`createuser` hỏi mật khẩu mới cho `cps_app`. Khi hai lệnh hỏi mật khẩu kết nối của `postgres`, nhập mật khẩu quản trị PostgreSQL. Nếu dùng một tài khoản quản trị có tên khác, thay `postgres` trong tham số `-U`.
+
+Tạo `backend/.env`. Thay `MAT_KHAU_CPS_APP` bằng mật khẩu vừa đặt cho `cps_app` và mã hóa URL nếu mật khẩu chứa ký tự như `@`, `:` hoặc `#`. Điền thông tin Colab để dùng các chức năng mô hình.
 
 ```dotenv
-DATABASE_URL=postgresql+psycopg://nguoi_dung:mat_khau@localhost:5432/ten_co_so_du_lieu
+DATABASE_URL=postgresql+psycopg://cps_app:MAT_KHAU_CPS_APP@localhost:5432/cps_db
 COLAB_URL=https://ten-mien-cua-ban.ngrok-free.app
 COLAB_API_KEY=gia-tri-giong-colab-secret
 ```
 
-Với database PostgreSQL đã khởi tạo trước đây, áp dụng [migration giới hạn tên thủ tục](backend/migrations/20261129_procedure_name_length.sql) để hỗ trợ tên đến 500 ký tự.
+Flask tạo các bảng từ model khi backend khởi động lần đầu. Cơ sở dữ liệu mới bắt đầu trống.
 
-Từ thư mục gốc repo, chạy backend trong PowerShell:
+Nếu dùng lại database đã tạo bằng phiên bản cũ, chạy migration dưới đây từ thư mục gốc, bằng tài khoản sở hữu bảng. Thay tên tài khoản và database cho khớp với cấu hình hiện có.
+
+```powershell
+psql -h localhost -p 5432 -U cps_app -d cps_db -v ON_ERROR_STOP=1 -f backend/migrations/20261129_procedure_name_length.sql
+```
+
+### Chạy backend và frontend
+
+Từ thư mục gốc repo, chạy backend trong PowerShell.
 
 ```powershell
 python -m venv .venv
@@ -378,7 +397,13 @@ cd backend
 ..\.venv\Scripts\python.exe -X utf8 -m flask --app app:create_app run --host 127.0.0.1 --port 5000
 ```
 
-Mở terminal khác ở thư mục gốc và chạy frontend:
+Sau khi backend khởi động, kiểm tra kết nối và các bảng xác thực từ terminal khác.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5000/api/ready
+```
+
+Kết quả mong đợi là `status = ok` và `database = connected`. Từ thư mục gốc, chạy frontend trong terminal riêng.
 
 ```powershell
 cd frontend
