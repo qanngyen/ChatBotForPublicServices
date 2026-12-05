@@ -134,7 +134,8 @@ def knowledge_summary(procedure):
 @bp.get("/manage/procedures")
 def procedures():
     rows = db.session.scalars(select(Procedure).order_by(Procedure.name, Procedure.id)).all()
-    return jsonify(procedures=[{"id": row.id, "name": row.name, "description": row.fields.get("description")}
+    return jsonify(procedures=[{"id": row.id, "name": row.name, "description": row.fields.get("description"),
+                                "status": row.fields.get("status", "draft")}
                                for row in page(rows)], total=len(rows))
 
 
@@ -160,6 +161,16 @@ def procedure_detail(procedure_id):
     return jsonify(procedure=procedure.public(), knowledge=knowledge_summary(procedure),
                    draft=draft_item(draft) if draft and draft.evidence.get("knowledge") == stored.get("signature")
                    and "completed" in draft.evidence else None)
+
+
+@bp.post("/manage/procedures/<procedure_id>/publish")
+def publish_procedure(procedure_id):
+    with write_lock:
+        procedure = db.get_or_404(Procedure, procedure_id, with_for_update=True)
+        if procedure.fields.get("status") != "active":
+            procedure.fields = {**procedure.fields, "status": "active"}
+            commit()
+        return jsonify(procedure=procedure.public())
 
 
 @bp.delete("/manage/procedures/<procedure_id>")

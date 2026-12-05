@@ -9,7 +9,7 @@ from sqlalchemy import select
 from extensions import db
 from models.knowledge import Chunk, Document
 from rag.remote import progress
-from rag.retrieval import Search, normalized, optional_embed, visible_rows
+from rag.retrieval import Search, cosine, normalized, optional_embed, terms, visible_rows
 
 KNOWLEDGE_KEY = "_knowledge"
 
@@ -38,6 +38,36 @@ def load_knowledge(procedure, *, as_of=None, jurisdiction=None):
     roles = (procedure.fields.get(KNOWLEDGE_KEY) or {}).get("chunks", {})
     jurisdiction = jurisdiction or procedure.fields.get("jurisdiction")
     return Search(visible_rows(Chunk.id.in_(roles), as_of=as_of, jurisdiction=jurisdiction)), roles
+
+
+def procedure_evidence(question, catalog, *, as_of=None, jurisdiction=None):
+    owners = {}
+    for procedure in catalog:
+        roles = (procedure.fields.get(KNOWLEDGE_KEY) or {}).get("chunks", {})
+        place = jurisdiction or procedure.fields.get("jurisdiction")
+        for chunk_id, role in roles.items():
+            if role == "procedure":
+                owners.setdefault(chunk_id, []).append((procedure.id, normalized(place) if place else None))
+    if not owners:
+        return {}
+    rows = list(visible_rows(Chunk.id.in_(owners), as_of=as_of, jurisdiction=jurisdiction))
+    if not rows:
+        return {}
+    vector, = optional_embed([question])
+    query = set(terms(question))
+    best = {}
+    for chunk, document in rows:
+        place = document.metadata_fields.get("jurisdiction")
+        place = normalized(place) if place else None
+        similarity = cosine(vector, chunk.vector) if vector and len(vector) == len(chunk.vector or []) else 0
+        overlap = len(query & set(terms(chunk.content))) / max(1, len(query))
+        rank = (similarity, overlap)
+        for procedure_id, scope in owners[chunk.id]:
+            if scope and place and scope != place:
+                continue
+            if rank > best.get(procedure_id, ((0, 0), ""))[0]:
+                best[procedure_id] = (rank, chunk.content[:1200])
+    return best
 
 
 def build_knowledge(procedure, title):

@@ -5,7 +5,7 @@ import { api } from '../services/api';
 import { navigate } from '../services/navigation';
 
 type DocumentRow = { id: string; title: string; status: string; file_url: string };
-type ProcedureRow = { id: string; name: string; description?: string | null };
+type ProcedureRow = { id: string; name: string; description?: string | null; status?: string };
 type Kind = 'documents' | 'procedures';
 type DocumentDetail = DocumentRow & {
   chunk_count: number;
@@ -197,6 +197,24 @@ export default function KnowledgeManagement({ kind, id, onPublish }: {
     });
   }
 
+  function publish(procedureId: string) {
+    void run('Đang công bố thủ tục…', async signal => {
+      const { procedure } = await api<{ procedure: ProcedureDetail['procedure'] }>(
+        `${base}/${procedureId}/publish`, json({}, signal),
+      );
+      setProcedures(previous => previous.map(row => row.id === procedure.id ? procedure : row));
+      setProcedureDetail(previous => previous && { ...previous, procedure });
+      setNotice(`Đã công bố thủ tục “${procedure.name}”.`);
+      void onPublish().catch(() => undefined);
+    });
+  }
+
+  function publication(row: ProcedureRow) {
+    return row.status === 'active' ? <span>Đã công bố</span>
+      : <button className="primary" disabled={!!busy} onClick={() => publish(row.id)}
+        aria-label={`Công bố ${row.name}`}>Công bố</button>;
+  }
+
   function regenerateProcess() {
     void run('Đang tổng hợp quy trình…', async signal => {
       const { draft } = await api<{ draft: Draft }>(`${detailPath}/draft`, json({ retry_process: true }, signal));
@@ -224,18 +242,28 @@ export default function KnowledgeManagement({ kind, id, onPublish }: {
       <div>{id && <button disabled={!!busy} onClick={() => navigate(route)}>← Danh sách {label}</button>}
         <h1>{id ? documentDetail?.title || procedureDetail?.procedure.name || `Chi tiết ${label}` : `Quản lý ${label}`}</h1></div>
       {!id && <button className="primary" disabled={loading || !!busy} onClick={() => { setAdding(true); setError(''); }}>Thêm {label}</button>}
-      {procedureDetail && <button className="danger-link" disabled={!!busy} onClick={() => { setDeleting(true); setError(''); }}>Xóa thủ tục</button>}
+      {procedureDetail && <div className="manage-actions">
+        {publication(procedureDetail.procedure)}
+        <button className="danger-link" disabled={!!busy} onClick={() => { setDeleting(true); setError(''); }}>Xóa thủ tục</button>
+      </div>}
     </header>
     {loading && <p role="status">Đang tải…</p>}
     {busy && !adding && !reviewing && !deleting && <p role="status">{busy} Xem tiến độ trong terminal.</p>}
     {notice && <p role="status" className="alert success">{notice}</p>}
     {error && !adding && !reviewing && !deleting && <p className="alert error" role="alert">{error}</p>}
-    {!id && !loading && !error && <div className="manage-list">
-      {rows.map(row => <button key={row.id} className="panel" onClick={() => navigate(`${route}/${row.id}`)}>
-        <strong>{'title' in row ? row.title : row.name}</strong>
-        {'status' in row && row.status === 'indexing' && <span>Chưa vector hóa xong</span>}
-        {'description' in row && row.description && <span>{row.description}</span>}
-      </button>)}
+    {!id && !loading && <div className="manage-list">
+      {rows.map(row => 'title' in row
+        ? <button key={row.id} className="panel" onClick={() => navigate(`${route}/${row.id}`)}>
+          <strong>{row.title}</strong>
+          {row.status === 'indexing' && <span>Chưa vector hóa xong</span>}
+        </button>
+        : <div key={row.id} className="manage-procedure-row">
+          <button className="panel" disabled={!!busy} onClick={() => navigate(`${route}/${row.id}`)}>
+            <strong>{row.name}</strong>
+            {row.description && <span>{row.description}</span>}
+          </button>
+          {publication(row)}
+        </div>)}
       {!rows.length && <p className="muted">Chưa có {label}.</p>}
     </div>}
     {documentDetail && <>

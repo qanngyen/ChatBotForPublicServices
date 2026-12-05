@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from app import create_app
 from extensions import db
-from models.knowledge import Draft, Procedure
+from models.knowledge import Chunk, Document, Draft, Procedure
 from rag.pipeline import remap_citations
 from services.auth_service import create_user
 
@@ -63,6 +63,44 @@ class RagFlowTest(unittest.TestCase):
         summary = self.citizen.get(f"{url}/summary")
         self.assertEqual(summary.json["summary"]["fee"]["text"], "100.000 đồng")
 
+
+    def test_chat_ranks_by_private_procedure_chunks_before_catalog_terms(self):
+        question = "Tự nguyện hiến đất để mở đường"
+        with self.app.app_context():
+            document = Document(title="Nguồn", filename="source.txt", text="", file=b"",
+                                metadata_fields={"status": "active"})
+            for position, content, vector in [(0, "Chuyển giao quyền sử dụng đất.", [1, 0]),
+                                               (1, "Thủ tục thông thường.", [0, 1])]:
+                document.chunks.append(Chunk(position=position, content=content, contextual_description="",
+                                             scope="procedure", vector=vector))
+            db.session.add(document)
+            db.session.flush()
+            relevant, unrelated = document.chunks
+            match = Procedure(name="Đăng ký biến động", code="P1", fields={
+                "status": "active", "_knowledge": {"chunks": {relevant.id: "procedure"}},
+            })
+            other = Procedure(name="Đất hiến", code="P2", fields={
+                "status": "active", "_knowledge": {"chunks": {unrelated.id: "procedure", relevant.id: "shared"}},
+            })
+            db.session.add_all([match, other])
+            db.session.commit()
+            expected = match.id
+
+        def model(path, payload):
+            if path == "/embed":
+                self.assertEqual(payload["texts"], [question])
+                return {"vectors": [[1, 0]]}
+            options = json.loads(payload["data"])["procedures"]
+            self.assertEqual(options[0]["id"], expected)
+            self.assertEqual(options[0]["excerpt"], "Chuyển giao quyền sử dụng đất.")
+            self.assertEqual(options[1]["excerpt"], "")
+            return {"text": "invalid JSON"}
+
+        with patch("rag.remote.call", side_effect=model):
+            response = self.citizen.post("/api/chat", headers=self.citizen_headers, json={"message": question})
+        self.assertEqual(response.status_code, 200)
+        event = json.loads(response.get_data(as_text=True).splitlines()[0].removeprefix("data: "))
+        self.assertEqual(event["answer_data"]["pending_intent"]["candidates"][0]["id"], expected)
 
     def test_upload_knowledge_draft_approval_and_scoped_chat(self):
         name = "Cấp lại giấy phép X"
