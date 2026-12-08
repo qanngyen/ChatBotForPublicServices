@@ -34,15 +34,17 @@ flowchart TD
         B4 --> B5["Nhân sự đối chiếu, duyệt và công bố"]
     end
     subgraph C["3. Tra cứu và trả lời"]
-        C1["Câu hỏi và lịch sử hội thoại"] --> C2["Đề xuất thủ tục và trường cần tra cứu"]
+        C1["Câu hỏi và lịch sử hội thoại"] --> C0["Xếp hạng thủ tục đã công bố theo danh mục và độ khớp với chunk riêng"]
+        C0 --> C2["Qwen3-4B đề xuất thủ tục hoặc hỏi thêm"]
         C2 --> C3["Người dùng xác nhận lựa chọn"]
-        C3 --> C4["Truy xuất nguồn cho từng trường"]
+        C3 --> C4["Truy xuất chunk riêng và dùng chung của thủ tục đã xác nhận"]
         C4 --> C5["Qwen3-4B sinh câu trả lời kèm trích dẫn"]
         C5 --> C6["Lưu hội thoại và trả kết quả qua SSE"]
     end
     A4 --> B1
-    B5 --> C2
-    B3 --> C4
+    B5 -->|"Danh mục đã công bố"| C0
+    B3 -->|"Chunk procedure của các thủ tục đã công bố"| C0
+    B3 -->|"Chunk procedure và shared của thủ tục đã xác nhận"| C4
 ```
 
 ### 3.1. Lập chỉ mục kho tài liệu dùng chung
@@ -62,9 +64,9 @@ flowchart TD
 
 ### 3.3. Hỏi đáp có trích dẫn
 
-1. `POST /api/chat` nhận câu hỏi, lịch sử hội thoại nếu có, ngày tra cứu và địa bàn nếu được cung cấp. Backend xếp hạng thủ tục đã công bố, sau đó gọi Qwen3-4B để đề xuất thủ tục và gợi ý các trường tra cứu.
+1. `POST /api/chat` nhận câu hỏi, tham chiếu hội thoại nếu có, ngày tra cứu và địa bàn nếu được cung cấp. Backend xếp hạng các thủ tục đã công bố dựa trên câu hỏi, thông tin danh mục, thủ tục gần nhất trong hội thoại và độ khớp với các chunk có vai trò `procedure` trong phạm vi đã lưu của từng thủ tục. Qwen3-4B nhận tối đa 12 ứng viên để đề xuất tối đa 5 thủ tục hoặc hỏi thêm. Backend gợi ý các trường tra cứu qua cụm từ trong câu hỏi.
 2. Người dùng chọn thủ tục, trường thông tin, bổ sung bối cảnh nếu cần và xác nhận. Backend kiểm tra lựa chọn dựa trên đề xuất mới nhất của hội thoại.
-3. Backend tải các đoạn đã lưu trong phạm vi của thủ tục, lọc nguồn theo trạng thái, ngày hiệu lực và địa bàn rồi truy xuất riêng cho từng trường. Qwen3-4B sinh câu trả lời theo từng trường từ câu hỏi và các đoạn đã chọn.
+3. Backend lấy các chunk có vai trò `procedure` và `shared` trong phạm vi đã lưu của thủ tục được xác nhận, lọc nguồn theo trạng thái, ngày hiệu lực và địa bàn rồi truy xuất riêng cho từng trường. Qwen3-4B sinh câu trả lời theo từng trường từ câu hỏi và các đoạn đã chọn.
 4. Flask kiểm tra và đánh lại số trích dẫn theo danh sách nguồn chung. Sau khi lưu hội thoại, API trả câu trả lời hoàn chỉnh, dữ liệu có cấu trúc và nguồn qua SSE. Người dùng có thể mở đoạn trích hoặc tệp gốc tại trang PDF nếu có mốc trang.
 
 ## 4. Cơ sở dữ liệu
