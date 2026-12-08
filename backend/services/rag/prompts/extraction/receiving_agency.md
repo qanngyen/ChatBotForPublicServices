@@ -1,0 +1,1 @@
+Nêu tên cơ quan hoặc đơn vị tiếp nhận và phương thức nộp hồ sơ được quy định. Phân biệt nơi tiếp nhận với cơ quan giải quyết hoặc trả kết quả. Giữ phạm vi địa bàn, địa chỉ và điều kiện theo từng phương thức nếu nguồn có nêu.

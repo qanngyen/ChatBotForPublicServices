@@ -1,0 +1,1 @@
+Nêu cá nhân, tổ chức hoặc nhóm thuộc phạm vi áp dụng. Phân biệt người có quyền hoặc nghĩa vụ thực hiện với người được ủy quyền nộp hồ sơ. Giữ giới hạn và ngoại lệ gắn với từng nhóm nếu nguồn quy định.

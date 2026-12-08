@@ -1,0 +1,1 @@
+Liệt kê mỗi giấy tờ hoặc mẫu trên một dòng. Giữ số lượng, yêu cầu bản chính, bản sao và điều kiện nếu có. Khi chỉ thấy một phần danh sách, ghi rõ phạm vi tìm được. Tránh dùng dấu ba chấm để thay cho mục bị thiếu.
