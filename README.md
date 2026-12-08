@@ -86,8 +86,6 @@ PostgreSQL lưu cả dữ liệu nghiệp vụ và cơ sở tri thức. SQLAlche
 
 ### Sơ đồ quan hệ thực thể (ERD)
 
-Sơ đồ dùng kiểu dữ liệu PostgreSQL. `PK` là khóa chính, `FK` là khóa ngoại và `UK` là khóa duy nhất. Ký hiệu chân chim `||..o{` biểu diễn quan hệ giữa một bản ghi cha và từ 0 đến nhiều bản ghi con. Mỗi bản ghi con thuộc đúng một bản ghi cha. Các cột cho phép giá trị `NULL` được ghi chú trong sơ đồ.
-
 ```mermaid
 erDiagram
     users ||..o{ auth_sessions : "có phiên"
@@ -95,6 +93,9 @@ erDiagram
     conversation ||..o{ message : "chứa"
     document ||..o{ chunk : "gồm các đoạn"
     procedure ||..o{ draft : "có bản nháp"
+    procedure |o..o{ message : "ứng dụng · procedure_id"
+    procedure }o..o{ document : "JSON · source_ids"
+    procedure }o..o{ chunk : "JSON · _knowledge.chunks"
 
     users {
         varchar(36) id PK
@@ -170,7 +171,98 @@ erDiagram
     }
 ```
 
-Ứng dụng lưu các liên kết nguồn trong `procedure.source_ids` (ID tài liệu), `procedure.fields._knowledge.chunks` (ID đoạn và vai trò), và `message.sources` (nguồn trích dẫn). Cột `message.procedure_id` cũng là tham chiếu do ứng dụng quản lý. Các liên kết này nằm ngoài năm ràng buộc khóa ngoại trong sơ đồ.
+### Từ điển dữ liệu
+
+#### `users`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `varchar(36)` | Khóa chính, UUID của tài khoản. |
+| `username` | `varchar(64)` | Tên đăng nhập duy nhất. |
+| `full_name` | `varchar(200)` | Họ tên hiển thị. |
+| `password_hash` | `text` | Mật khẩu đã băm bằng scrypt. |
+| `role` | `varchar(20)` | Vai trò `citizen` hoặc `staff`. |
+| `is_active` | `boolean` | Cho biết tài khoản có đang hoạt động hay không. |
+| `failed_logins` | `integer` | Số lần đăng nhập sai dùng để xét khóa tạm thời. |
+| `locked_until` | `timestamptz` | Thời điểm hết khóa tạm thời. Có thể là `NULL`. |
+| `created_at` | `timestamptz` | Thời điểm tạo tài khoản. |
+
+#### `auth_sessions`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `token_hash` | `varchar(64)` | Khóa chính, mã băm SHA-256 của token phiên. |
+| `user_id` | `varchar(36)` | Khóa ngoại đến `users.id`. Xóa tài khoản sẽ xóa các phiên tương ứng ở tầng database. |
+| `csrf_token` | `varchar(64)` | Token CSRF của phiên, dùng để xác thực các yêu cầu thay đổi dữ liệu. |
+| `expires_at` | `timestamptz` | Thời điểm phiên hết hạn. `NULL` biểu thị phiên không có hạn cố định ở phía server. |
+
+#### `document`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `varchar(36)` | Khóa chính, UUID của tài liệu. |
+| `title` | `varchar(300)` | Tiêu đề hiển thị trong kho tài liệu. |
+| `filename` | `varchar(300)` | Tên tệp gốc khi tải lên. |
+| `file` | `bytea` | Nội dung nhị phân của tệp gốc. |
+| `text` | `text` | Văn bản trích xuất dùng để phân tích bố cục và hiển thị đoạn nguồn. |
+| `metadata_fields` | `json` | Bố cục, số hiệu, trạng thái lập chỉ mục, mã băm tệp và thông tin hiệu lực hoặc địa bàn khi có. |
+
+#### `chunk`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `varchar(36)` | Khóa chính, UUID của đoạn. |
+| `document_id` | `varchar(36)` | Khóa ngoại đến `document.id`, xác định tài liệu chứa đoạn. |
+| `position` | `integer` | Thứ tự của đoạn trong tài liệu. |
+| `content` | `text` | Nội dung văn bản của đoạn. |
+| `contextual_description` | `text` | Mô tả ngữ cảnh từ tiêu đề vùng và mục, được ghép với nội dung để tạo embedding. |
+| `scope` | `varchar(20)` | Loại vùng trong bố cục tài liệu, chẳng hạn vùng thủ tục hoặc quy định chung. |
+| `procedure_name` | `varchar(300)` | Tên thủ tục gắn với đoạn nếu có. Có thể là `NULL`. |
+| `procedure_key` | `varchar(600)` | Khóa nhận diện thủ tục gắn với đoạn nếu có. Có thể là `NULL`. |
+| `vector` | `json` | Mảng số lưu embedding của đoạn. Mảng rỗng biểu thị đoạn đang chờ vector hóa. |
+
+#### `procedure`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `varchar(36)` | Khóa chính, UUID của thủ tục. |
+| `code` | `varchar(100)` | Mã duy nhất của thủ tục. Mã mới có dạng `TT-<UUID>`. |
+| `name` | `varchar(500)` | Tên thủ tục trong danh mục. |
+| `fields` | `json` | Trạng thái, nhóm, bí danh, tình huống phổ biến, nội dung nghiệp vụ đã lưu, trích dẫn theo mục và phạm vi cơ sở tri thức. |
+| `source_ids` | `json` | Danh sách ID tài liệu ưu tiên khi xây cơ sở tri thức, tham chiếu `document.id` ở tầng ứng dụng. |
+
+Trong `fields`, khóa `_knowledge` lưu `signature` để kiểm tra thay đổi, `roots` là danh sách ID tài liệu gốc và `chunks` là ánh xạ ID đoạn sang vai trò `procedure` hoặc `shared`. Khóa `field_sources` lưu đoạn trích theo từng mục như lệ phí hoặc hồ sơ. Bảy mục nghiệp vụ được liệt kê ở phần [xây dựng và công bố thủ tục](#32-xây-dựng-cơ-sở-tri-thức-và-công-bố-thủ-tục).
+
+#### `draft`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `varchar(36)` | Khóa chính, UUID của bản nháp. |
+| `procedure_id` | `varchar(36)` | Khóa ngoại đến `procedure.id`. |
+| `proposal` | `json` | Giá trị đề xuất cho từng mục nghiệp vụ. |
+| `evidence` | `json` | Chữ ký cơ sở tri thức, tiến độ bóc tách, nguồn và cảnh báo theo mục. |
+| `created_at` | `timestamptz` | Thời điểm tạo bản nháp. Schema cho phép `NULL`. |
+
+#### `conversation`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `integer` | Khóa chính của hội thoại. |
+| `user_id` | `varchar(36)` | Khóa ngoại đến `users.id`, xác định chủ sở hữu hội thoại. |
+| `title` | `varchar(100)` | Tiêu đề hiển thị trong danh sách hội thoại. |
+| `created_at` | `timestamptz` | Thời điểm tạo hội thoại. Schema cho phép `NULL`. |
+
+#### `message`
+
+| Cột | Kiểu PostgreSQL | Ý nghĩa |
+| --- | --- | --- |
+| `id` | `integer` | Khóa chính của tin nhắn. |
+| `conversation_id` | `integer` | Khóa ngoại đến `conversation.id`. |
+| `role` | `varchar(12)` | Vai trò của người gửi, như `user` hoặc `assistant`. |
+| `content` | `text` | Nội dung câu hỏi, đề xuất hoặc câu trả lời. |
+| `sources` | `json` | Danh sách đoạn nguồn và thông tin trích dẫn kèm tin nhắn. |
+| `procedure_id` | `varchar(36)` | ID thủ tục đã tra cứu, tham chiếu `procedure.id` ở tầng ứng dụng. Có thể là `NULL`. |
+| `answer_data` | `json` | Dữ liệu có cấu trúc như đề xuất chưa xác nhận hoặc lựa chọn đã xác nhận. Có thể là `NULL`. |
 
 ## 5. Cách thức triển khai
 
@@ -188,16 +280,25 @@ Workflow [GitHub Actions](.github/workflows/ci.yml) chạy kiểm thử backend,
 - **Mô hình chấm điểm** theo cấu hình báo cáo là OpenAI GPT-4o mini (`gpt-4o-mini`). Đây cũng là giá trị mặc định của `RAGAS_MODEL` trong script.
 - **Mô hình embedding đánh giá** theo cấu hình báo cáo là OpenAI `text-embedding-3-small`, dùng cho **Answer Relevancy**. Workbook lưu kết quả theo mẫu và bảng tổng hợp. Script hiện tại gọi `COLAB_URL/embed` để lấy embedding đánh giá, còn notebook trong repo phục vụ ViLegalBERT tại endpoint này. Để tái lập cấu hình embedding của báo cáo, endpoint dùng khi đánh giá cần phục vụ `text-embedding-3-small` theo giao diện `ColabEmbeddings`.
 
-Bảng dưới đây dùng **tệp `ragas_results.xlsx` đính kèm báo cáo**. Sheet `results` có 40 câu hỏi. Do các điểm ghi trong sheet `summary` khác với trung bình của 40 dòng chi tiết, bảng trình bày cả hai giá trị, làm tròn đến bốn chữ số thập phân.
+Bảng trình bày hai bộ điểm từ tệp `ragas_results.xlsx` đính kèm báo cáo. **Điểm tổng hợp trong Excel** là giá trị ghi sẵn ở sheet `summary`. **Điểm trung bình của 40 câu hỏi** được tính lại từ các điểm theo từng câu ở sheet `results` và là cơ sở cho phần phân tích bên dưới. Các giá trị được làm tròn đến bốn chữ số thập phân.
 
-| Chỉ số | Ý nghĩa | Sheet `summary` | Trung bình từ 40 dòng `results` |
+| Chỉ số RAGAS | Khía cạnh được đánh giá | Điểm tổng hợp trong Excel | Điểm trung bình của 40 câu hỏi |
 | --- | --- | ---: | ---: |
-| Faithfulness | Mức độ các khẳng định trong câu trả lời được ngữ cảnh hỗ trợ | 0,7875 | 0,7953 |
-| Answer Relevancy | Mức độ câu trả lời bám sát câu hỏi | 0,5213 | 0,4779 |
-| Context Recall | Mức độ ngữ cảnh thu hồi bao phủ nội dung của đáp án tham chiếu | 0,8007 | 0,8042 |
-| Context Precision | Mức độ các đoạn phù hợp được xếp trước trong ngữ cảnh thu hồi | 0,9956 | 0,9963 |
+| Faithfulness | Mức độ các khẳng định trong câu trả lời có căn cứ từ đoạn nguồn đã truy xuất | 0,7875 | 0,7953 |
+| Answer Relevancy | Mức độ nội dung câu trả lời bám sát câu hỏi của người dùng | 0,5213 | 0,4779 |
+| Context Recall | Mức độ các đoạn đã truy xuất bao phủ thông tin cần thiết trong đáp án tham chiếu | 0,8007 | 0,8042 |
+| Context Precision | Mức độ các đoạn liên quan đến đáp án tham chiếu được ưu tiên trong thứ tự truy xuất | 0,9956 | 0,9963 |
 
-Trong 40 dòng chi tiết, Context Precision có trung bình cao nhất và Answer Relevancy có trung bình thấp nhất.
+#### Diễn giải điểm trung bình của 40 câu hỏi
+
+- **Faithfulness – 0,7953.** Chỉ số này xem xét câu trả lời sau khi sinh và đánh giá mức độ các khẳng định được những đoạn nguồn cung cấp cho mô hình hỗ trợ. Phần điểm còn thiếu phản ánh các câu trả lời có khẳng định chưa được nguồn hỗ trợ đầy đủ theo đánh giá của RAGAS.
+- **Answer Relevancy – 0,4779.** Đây là điểm trung bình thấp nhất trong lần đánh giá. Nó phản ánh mức độ câu trả lời đi đúng trọng tâm của câu hỏi. Chẳng hạn, với câu hỏi về nơi nộp hồ sơ, phần trình bày dài về giấy tờ có thể làm câu trả lời kém tập trung dù giấy tờ đó được nêu trong nguồn. Ví dụ này minh họa cách đọc chỉ số. Cần đối chiếu từng câu hỏi và câu trả lời để xác định nguyên nhân điểm thấp trong bộ đánh giá.
+- **Context Recall – 0,8042.** Các đoạn truy xuất bao phủ phần lớn thông tin trong đáp án tham chiếu theo điểm trung bình. Nếu đáp án cần cả mức lệ phí và trường hợp miễn lệ phí, việc chỉ tìm được đoạn nêu mức thu có thể làm giảm điểm này.
+- **Context Precision – 0,9963.** Các đoạn liên quan thường được xếp rất cao trong kết quả truy xuất. Điều này có thể xảy ra cùng với Context Recall thấp hơn, chẳng hạn khi hệ thống xếp đúng đoạn về mức thu ở vị trí đầu nhưng chưa lấy được đoạn về miễn lệ phí.
+
+Các chỉ số đo những khía cạnh khác nhau trên từng mẫu rồi được lấy trung bình. Chẳng hạn, Context Precision đạt 0,9963 là điểm về thứ tự truy xuất, còn Answer Relevancy đạt 0,4779 là điểm về nội dung câu trả lời cuối. Cặp điểm này cho thấy việc xếp các đoạn liên quan lên đầu có thể đi cùng với câu trả lời chưa bám sát nhu cầu người hỏi. Các điểm trung bình cũng chưa cho biết có bao nhiêu câu trả lời đạt một ngưỡng cụ thể.
+
+Chênh lệch lớn nhất giữa hai cột là **Answer Relevancy**, khoảng **0,0434 điểm**, với giá trị tính lại thấp hơn giá trị tổng hợp ghi sẵn. Các chỉ số còn lại chênh dưới 0,0080 điểm. Workbook chưa cho biết nguyên nhân của sự khác biệt này.
 
 [Script đánh giá](evaluation/evaluate_ragas.py) đọc CSV có hai cột `question` và `ground_truth`, đăng nhập API, tự xác nhận thủ tục đầu tiên cùng các trường được đề xuất, lấy câu trả lời và nội dung nguồn, rồi chấm bốn chỉ số. Script ghi đè tệp `evaluation/results/ragas_results.xlsx` với hai sheet `results` và `summary`. CSV hiện có trong repo chứa một câu mẫu. Để chạy lại trên bộ 40 câu, cần bộ câu hỏi và đáp án tham chiếu tương ứng.
 
