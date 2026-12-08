@@ -84,7 +84,93 @@ PostgreSQL lưu cả dữ liệu nghiệp vụ và cơ sở tri thức. SQLAlche
 | `conversation` | Hội thoại thuộc người dùng, tiêu đề và thời điểm tạo. |
 | `message` | Nội dung tin nhắn, vai trò, nguồn trích dẫn và dữ liệu trả lời. |
 
-Các quan hệ chính gồm `document → chunk`, `procedure → draft`, `users → auth_sessions` và `users → conversation → message`. Mỗi thủ tục tham chiếu các ID tài liệu và đoạn nguồn thông qua dữ liệu JSON.
+### Sơ đồ quan hệ thực thể (ERD)
+
+Sơ đồ dùng kiểu dữ liệu PostgreSQL. `PK` là khóa chính, `FK` là khóa ngoại và `UK` là khóa duy nhất. Ký hiệu chân chim `||..o{` biểu diễn quan hệ giữa một bản ghi cha và từ 0 đến nhiều bản ghi con. Mỗi bản ghi con thuộc đúng một bản ghi cha. Các cột cho phép giá trị `NULL` được ghi chú trong sơ đồ.
+
+```mermaid
+erDiagram
+    users ||..o{ auth_sessions : "có phiên"
+    users ||..o{ conversation : "sở hữu"
+    conversation ||..o{ message : "chứa"
+    document ||..o{ chunk : "gồm các đoạn"
+    procedure ||..o{ draft : "có bản nháp"
+
+    users {
+        varchar(36) id PK
+        varchar(64) username UK
+        varchar(200) full_name
+        text password_hash
+        varchar(20) role
+        boolean is_active
+        integer failed_logins
+        timestamptz locked_until "NULL"
+        timestamptz created_at
+    }
+
+    auth_sessions {
+        varchar(64) token_hash PK
+        varchar(36) user_id FK "ON DELETE CASCADE"
+        varchar(64) csrf_token
+        timestamptz expires_at "NULL"
+    }
+
+    conversation {
+        integer id PK
+        varchar(36) user_id FK
+        varchar(100) title
+        timestamptz created_at "NULL"
+    }
+
+    message {
+        integer id PK
+        integer conversation_id FK
+        varchar(12) role
+        text content
+        json sources
+        varchar(36) procedure_id "NULL, tham chiếu ở tầng ứng dụng"
+        json answer_data "NULL"
+    }
+
+    document {
+        varchar(36) id PK
+        varchar(300) title
+        varchar(300) filename
+        bytea file
+        text text
+        json metadata_fields
+    }
+
+    chunk {
+        varchar(36) id PK
+        varchar(36) document_id FK
+        integer position
+        text content
+        text contextual_description
+        varchar(20) scope
+        varchar(300) procedure_name "NULL"
+        varchar(600) procedure_key "NULL"
+        json vector
+    }
+
+    procedure {
+        varchar(36) id PK
+        varchar(100) code UK
+        varchar(500) name
+        json fields
+        json source_ids
+    }
+
+    draft {
+        varchar(36) id PK
+        varchar(36) procedure_id FK
+        json proposal
+        json evidence
+        timestamptz created_at "NULL"
+    }
+```
+
+Ứng dụng lưu các liên kết nguồn trong `procedure.source_ids` (ID tài liệu), `procedure.fields._knowledge.chunks` (ID đoạn và vai trò), và `message.sources` (nguồn trích dẫn). Cột `message.procedure_id` cũng là tham chiếu do ứng dụng quản lý. Các liên kết này nằm ngoài năm ràng buộc khóa ngoại trong sơ đồ.
 
 ## 5. Cách thức triển khai
 
