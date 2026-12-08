@@ -6,16 +6,11 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify
 from flask_cors import CORS
 from pydantic import ValidationError
-from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
-from extensions import db
-from models.user import AuthSession, User
-from routes.auth import auth_bp
-from routes.knowledge import bp as knowledge_bp
-from routes.manage import bp as manage_bp
-from services.auth_service import guard_request, hash_password, renew_permanent_cookie
+from models import db
+from routes import register_routes
+from services.auth import hash_password
 
 
 def create_app(config=None):
@@ -47,30 +42,7 @@ def create_app(config=None):
 
     CORS(app, resources={r"/api/*": {"origins": list(app.config["AUTH_ALLOWED_ORIGINS"])}},
          supports_credentials=True)
-    app.before_request(guard_request)
-    app.after_request(renew_permanent_cookie)
-    app.register_blueprint(auth_bp, url_prefix="/api")
-    app.register_blueprint(knowledge_bp, url_prefix="/api")
-    app.register_blueprint(manage_bp, url_prefix="/api")
-
-    @app.get("/api/health")
-    def health():
-        return {
-            "status": "ok",
-            "answer_mode": "llm",
-            "embedding_provider": "colab_http",
-            "llm_configured": bool(app.config["COLAB_URL"] and app.config["COLAB_API_KEY"]),
-        }
-
-    @app.get("/api/ready")
-    def ready():
-        try:
-            db.session.execute(select(User.id).limit(1))
-            db.session.execute(select(AuthSession.token_hash).limit(1))
-        except SQLAlchemyError:
-            db.session.rollback()
-            return jsonify(status="unavailable", database="unavailable_or_unmigrated"), 503
-        return jsonify(status="ok", database="connected")
+    register_routes(app)
 
     @app.errorhandler(ValidationError)
     def validation_error(error):

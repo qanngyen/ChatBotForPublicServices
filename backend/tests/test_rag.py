@@ -4,10 +4,9 @@ from io import BytesIO
 from unittest.mock import patch
 
 from app import create_app
-from extensions import db
-from models.knowledge import Chunk, Document, Draft, Procedure
-from rag.pipeline import remap_citations
-from services.auth_service import create_user
+from models import Chunk, Document, Draft, Procedure, db
+from services.auth import create_user
+from services.rag.answer import remap_citations
 
 
 class CitationTest(unittest.TestCase):
@@ -94,9 +93,10 @@ class RagFlowTest(unittest.TestCase):
             self.assertEqual(options[0]["id"], expected)
             self.assertEqual(options[0]["excerpt"], "Chuyển giao quyền sử dụng đất.")
             self.assertEqual(options[1]["excerpt"], "")
-            return {"text": "invalid JSON"}
+            return {"text": json.dumps({"candidates": [{"id": expected, "case": "Đăng ký biến động."}],
+                                        "clarification": None})}
 
-        with patch("rag.remote.call", side_effect=model):
+        with patch("services.rag.remote.call", side_effect=model):
             response = self.citizen.post("/api/chat", headers=self.citizen_headers, json={"message": question})
         self.assertEqual(response.status_code, 200)
         event = json.loads(response.get_data(as_text=True).splitlines()[0].removeprefix("data: "))
@@ -122,8 +122,9 @@ class RagFlowTest(unittest.TestCase):
             if "procedures" in data:
                 self.assertEqual(data["question"], original_question)
                 candidate = next(item for item in data["procedures"] if item["name"] == name)
-                return {"text": json.dumps([{"id": "unknown-id", "case": "Ngoài danh mục"},
-                                            {"id": candidate["id"], "case": "Xin cấp giấy phép."}])}
+                return {"text": json.dumps({"candidates": [{"id": "unknown-id", "case": "Ngoài danh mục"},
+                                                           {"id": candidate["id"], "case": "Xin cấp giấy phép."}],
+                                            "clarification": None})}
             if "extracted_fields" in data:
                 calls.append("process_description")
                 self.assertEqual(set(data), {"extracted_fields"})
@@ -151,7 +152,7 @@ class RagFlowTest(unittest.TestCase):
             chat_fields.append(data["requested_field"])
             return {"text": "See source [1]."}
 
-        with patch("rag.remote.call", side_effect=model):
+        with patch("services.rag.remote.call", side_effect=model):
             def upload(title, text):
                 reply = self.staff.post("/api/manage/documents", headers=self.staff_headers,
                                         data={"title": title, "file": (BytesIO(text.encode()), "source.txt")})
@@ -226,11 +227,14 @@ class RagFlowTest(unittest.TestCase):
             self.assertEqual(self.citizen.post("/api/chat", headers=self.citizen_headers,
                                               json={**confirmation, "proposal_id": proposed["message_id"] - 1}).status_code, 409)
             before_chat_embeddings = len(embedding_requests)
-            chat = self.citizen.post("/api/chat", headers=self.citizen_headers, json=confirmation)
+            chat = self.citizen.post("/api/chat", headers=self.citizen_headers, json=confirmation, buffered=True)
             self.assertEqual(self.citizen.post("/api/chat", headers=self.citizen_headers,
                                               json=confirmation).status_code, 409)
         self.assertEqual(chat.status_code, 200)
-        event = json.loads(chat.get_data(as_text=True).splitlines()[0].removeprefix("data: "))
+        frames = [json.loads(line.removeprefix("data: ")) for line in chat.get_data(as_text=True).splitlines()
+                  if line.startswith("data: ") and line != "data: [DONE]"]
+        event = frames[-1]
+        self.assertTrue(event["saved"])
         self.assertEqual(event["answer_data"]["confirmed_intent"]["details"], "Nộp trực tiếp")
         self.assertEqual(event["answer_data"]["confirmed_intent"]["question"], original_question)
         self.assertEqual(len(chat_fields), 2)
