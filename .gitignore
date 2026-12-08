@@ -29,3 +29,7 @@ data/raw/*
 .vscode/
 .idea/
 .DS_Store
+
+# Không sử dụng
+readmedn.md
+docs/
